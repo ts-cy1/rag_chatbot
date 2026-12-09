@@ -1,0 +1,25 @@
+.env
+ml_env/
+__pycache__/
+storage/
+# Virtual environments
+ml_env312/
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local vector database
+chroma_db/
+storage/
+
+# IDE configuration
+.vscode/
+
+# Testing cache
+.pytest_cache/
