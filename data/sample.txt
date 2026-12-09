@@ -1,0 +1,21 @@
+Retrieval Augmented Generation (RAG)
+
+RAG is an AI architecture that combines information retrieval
+with large language model generation.
+
+It works in two major stages.
+
+1. Retrieval:
+The system searches an external knowledge base and retrieves
+documents relevant to the user's question.
+
+2. Generation:
+The retrieved information is provided to a large language
+model, which generates an answer using the supplied context.
+
+RAG improves factual accuracy, supports private knowledge bases,
+and allows AI systems to work with information that was not
+included in their original training data.
+
+Common applications include customer support chatbots,
+research assistants, and enterprise knowledge management systems.

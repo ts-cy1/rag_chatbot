@@ -1,0 +1,31 @@
+Resume
+
+Name: Arjun Sharma
+Role: Cloud Engineer
+
+Technical Skills:
+Python, Docker, Kubernetes, AWS, Linux and Terraform.
+
+Cloud Computing Experience:
+
+Designed and deployed a three-tier web application
+on AWS using EC2, RDS and an Application Load Balancer.
+
+Implemented automatic scaling to handle fluctuations
+in application traffic.
+
+Configured a Virtual Private Cloud with public and
+private subnets to improve network security.
+
+Automated infrastructure provisioning using Terraform.
+
+Reduced monthly cloud infrastructure costs by 25%
+through resource optimization.
+
+Implemented monitoring and alerting using
+Amazon CloudWatch.
+
+Projects:
+
+Deployed a containerized application using Docker
+and Amazon Elastic Kubernetes Service (EKS).

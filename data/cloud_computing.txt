@@ -1,0 +1,16 @@
+Cloud Computing
+
+Cloud computing provides computing resources
+over a network on demand.
+
+The three major cloud service models are
+Infrastructure as a Service (IaaS),
+Platform as a Service (PaaS), and
+Software as a Service (SaaS).
+
+Major cloud providers include Amazon Web
+Services, Microsoft Azure and Google Cloud
+Platform.
+
+Cloud computing provides scalability,
+elasticity and resource pooling.

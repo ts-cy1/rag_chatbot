@@ -1,0 +1,16 @@
+Vector Databases
+
+A vector database stores and retrieves
+high-dimensional numerical representations
+called embeddings.
+
+Vector databases support similarity search
+using distance metrics such as cosine similarity,
+Euclidean distance and inner product.
+
+Popular vector databases include ChromaDB,
+Pinecone, Qdrant, Milvus and Weaviate.
+
+Vector databases are commonly used in semantic
+search, recommendation systems and RAG
+applications.
