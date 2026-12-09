@@ -7,13 +7,14 @@ from query_engine import RAGQueryEngine
 
 
 # Configure local LLM
-def get_llm():
+def get_llm(thinking: bool = False):
 
     return Ollama(
         model="qwen3:8b",
         base_url="http://localhost:11434",
         request_timeout=180.0,
-        context_window=8192
+        context_window=8192,
+        thinking=thinking
     )
 
 
