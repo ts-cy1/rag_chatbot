@@ -2,7 +2,9 @@
 
 A locally hosted Retrieval-Augmented Generation (RAG) chatbot built using Python, LlamaIndex, Ollama, Qwen3 and ChromaDB.
 
-The project is currently transitioning from a traditional RAG architecture to a multi-agent architecture using LlamaIndex AgentWorkflow, where specialized agents collaborate to perform document discovery, content retrieval and grounded response generation.
+The traditional RAG pipeline remains available. A three-agent implementation using LlamaIndex AgentWorkflow and an initial FastAPI backend are under active development. Document discovery and API transport have been demonstrated; complete grounded multi-agent execution and frontend integration remain unverified.
+
+**Last updated:** 9 December 2026
 
 ## 1. Project Objectives
 
@@ -29,59 +31,41 @@ The project is currently transitioning from a traditional RAG architecture to a 
 | ChromaDB | Persistent vector storage |
 | PyPDF | PDF document extraction |
 | JSON | Document metadata catalog |
+| FastAPI | HTTP API endpoints |
+| Uvicorn | ASGI server |
+| Pydantic | Request and response validation |
+| Streamlit | Planned browser interface |
+| Requests | Planned HTTP client |
 | Asyncio | Asynchronous agent execution |
 | Git and GitHub | Version control |
 | VS Code | Development environment |
 
 ## 3. Current Development Status
 
-The traditional RAG pipeline is operational. Development of the multi-agent architecture is currently in progress.
+### Implemented and demonstrated
 
-### Completed
+- [x] Traditional local RAG: PDF/TXT ingestion, chunking, embeddings, persistent ChromaDB, retrieval and response synthesis.
+- [x] JSON metadata catalog, unique ID validation and metadata enrichment.
+- [x] Metadata-filtered retrieval in standalone tests.
+- [x] Router/Finder/Reader definitions and AgentWorkflow configuration.
+- [x] Metadata and keyword discovery; Router–Finder bidirectional handoffs.
+- [x] Router-to-Reader delegation in a selective-thinking test.
+- [x] Shared workflow state and configurable thinking mode.
+- [x] FastAPI application, Uvicorn, Swagger UI, GET endpoints and dummy POST endpoint.
+- [x] Malformed JSON rejection and successful corrected request (HTTP 200).
 
-- [x] Local Ollama configuration
-- [x] Qwen3 model integration
-- [x] Local embedding model integration
-- [x] TXT document ingestion
-- [x] PDF document ingestion
-- [x] Document chunking
-- [x] Vector embedding generation
-- [x] Persistent ChromaDB storage
-- [x] Vector index creation and loading
-- [x] Semantic document retrieval
-- [x] Similarity-based context filtering
-- [x] Grounded response generation
-- [x] Insufficient-context handling
-- [x] Source document identification
-- [x] Standalone FunctionAgent testing
-- [x] FunctionTool execution
-- [x] Router-to-Finder agent handoff
-- [x] Finder-to-Router agent handoff
-- [x] AgentWorkflow event monitoring
-- [x] GitHub repository and feature branch configuration
+### Implemented or prepared; verification pending
 
-### In Progress
+- [ ] Semantic document discovery through the agent workflow.
+- [ ] Complete Reader execution and grounded combined-query response.
+- [ ] Execution timing instrumentation and latency benchmarking.
+- [ ] Independent ChatService test and connection to FastAPI.
 
-- [ ] Document metadata catalog
-- [ ] Metadata enrichment during ingestion
-- [ ] Metadata search tools
-- [ ] Production Finder Agent
-- [ ] Reader Agent
-- [ ] Router Agent
-- [ ] Three-agent AgentWorkflow integration
-- [ ] Metadata-filtered vector retrieval
-- [ ] Shared workflow state management
-- [ ] End-to-end multi-agent testing
+### Future enhancements
 
-### Future Enhancements
-
-- [ ] Conversational memory
-- [ ] Incremental document indexing
-- [ ] Document upload interface
-- [ ] Streamlit-based frontend
-- [ ] Retrieval and response evaluation
-- [ ] Agent execution reliability improvements
-- [ ] Performance benchmarking
+- [ ] Streamlit frontend and end-to-end HTTP integration.
+- [ ] Deterministic completion validation, timeout handling and evaluation.
+- [ ] Conversational memory, incremental indexing and document upload interface.
 
 ## 4. Existing RAG Architecture
 
@@ -103,81 +87,59 @@ flowchart TD
     K --> M[Answer and Source Information]
 ```
 
-## 5. Proposed Multi-Agent Architecture
+## 5. Multi-Agent Architecture
 
-The project is being extended using LlamaIndex AgentWorkflow.
-
-The target architecture consists of three specialized agents:
-
-1. Router Agent
-2. Finder Agent
-3. Reader Agent
-
-The Router acts as the root agent and logical workflow manager.
+The Router is the root agent and logical manager. Finder and Reader return control to Router; they do not directly delegate to each other.
 
 ```mermaid
 flowchart TD
-    U[User Query] --> R[Router Agent]
-    R -->|Metadata Search| F[Finder Agent]
-    F --> M[Metadata Search Tool]
-    M --> F
-    F -->|Document Identifiers| R
-    R -->|Content Retrieval| D[Reader Agent]
-    D --> V[ChromaDB Retrieval Tool]
+    U[User Query] --> R[Router]
+    R -->|Discovery| F[Finder]
+    F --> T[Metadata / Keyword / Semantic tools]
+    T --> F
+    F -->|Document IDs and metadata| R
+    R -->|Content analysis| D[Reader]
+    D --> V[Scoped retrieval / Full indexed reading]
     V --> D
-    D -->|Retrieved Evidence| R
+    D -->|Evidence| R
     R --> A[Final Response]
 ```
 
-This diagram represents the target architecture. Only the Router-Finder prototype has been successfully tested so far.
-
 ### 5.1 Router Agent
 
-The Router Agent is responsible for:
-
-- Understanding user requests.
-- Identifying the required operation.
-- Delegating metadata-related requests to the Finder.
-- Delegating content-related requests to the Reader.
-- Coordinating agent handoffs.
-- Generating the final response using agent findings.
-
-The Router is implemented as the root agent within AgentWorkflow in the current prototype.
+Interprets requests, delegates discovery or content analysis, coordinates handoffs and produces the final response. It has a workflow-state inspection tool. Prompt instructions do not guarantee that it invokes all required tools.
 
 ### 5.2 Finder Agent
 
-The Finder Agent is designed to identify relevant documents using structured metadata.
+- Metadata search: case-insensitive partial filename, exact owner and date filters; supplied filters are combined with AND.
+- Keyword search: normalized case and whitespace substring matching across eligible indexed chunks, deduplicated by document ID.
+- Semantic discovery: embedding-based retrieval of up to 50 eligible chunks, provisional score cutoff of 0.45, grouped by document ID and ranked by maximum retrieved chunk score.
 
-Supported search criteria planned for implementation:
-
-- Document name
-- Document owner
-- Document date
-- Combined metadata filters
-
-The Finder will return matching document identifiers and associated metadata.
-
-The current prototype uses a hardcoded Python dictionary to validate function calling and agent communication.
+Finder returns metadata, not full document content. Semantic discovery is approximate; keyword matches can be missed across chunk boundaries.
 
 ### 5.3 Reader Agent
 
-The Reader Agent will be responsible for:
+- `retrieve_content`: targeted semantic retrieval, top 3 with similarity filtering.
+- `read_documents`: retrieve all indexed chunks for selected documents when comprehensive reading is required.
+- Uses Finder's document IDs to restrict retrieval when discovery has occurred.
 
-- Retrieving document content.
-- Performing semantic searches.
-- Restricting retrieval to documents identified by the Finder when applicable.
-- Filtering irrelevant document chunks.
-- Returning relevant evidence and source information.
+Standalone filtered retrieval has passed. Full multi-agent Reader execution has not yet been demonstrated successfully.
 
-The Reader will reuse the existing RAG retrieval pipeline.
+### 5.4 Intended execution paths
 
-The Reader Agent has not yet been integrated into AgentWorkflow.
+| Request | Intended path |
+|---|---|
+| Find documents owned by Rahul | Router → Finder → Router |
+| Explain machine learning | Router → Reader → Router |
+| Explain each document containing cloud computing | Router → Finder → Router → Reader → Router |
+
+These are intended paths, not deterministic guarantees.
 
 ## 6. LlamaIndex AgentWorkflow
 
 AgentWorkflow provides the orchestration mechanism through which specialized agents communicate and transfer control.
 
-The current prototype uses:
+The current implementation uses:
 
 - AgentWorkflow
 - FunctionAgent
@@ -188,7 +150,7 @@ The current prototype uses:
 
 All agents share the same locally hosted Qwen3 model.
 
-Separate LLM instances are not required for each agent.
+Agents use separate LlamaIndex LLM client configurations targeting the same locally hosted model, not three independent model deployments.
 
 ### Manager-Worker Pattern
 
@@ -200,6 +162,21 @@ The can_handoff_to parameter defines permitted handoff destinations.
 
 Agent handoffs are LLM-driven and are not guaranteed solely by defining permitted destinations. System prompts guide agent behaviour, while additional programmatic constraints may be required for strict workflow enforcement.
 
+### Shared workflow state
+
+A fresh `Context(workflow)` is created per question. Tools update the state through `ctx.store`.
+
+| Field | Purpose |
+|---|---|
+| finder_executed | Whether discovery ran |
+| document_ids | Selected IDs; None means no selection, [] means no matches |
+| matched_documents | Matching metadata |
+| discovery_method | Metadata, keyword or semantic |
+| reader_executed | Whether content retrieval ran |
+| retrieved_content | Retrieved chunks |
+
+An empty discovery result must never become unrestricted retrieval. Fresh contexts do not provide conversational memory. Workflow timeout is 600 seconds.
+
 ## 7. Document Ingestion
 
 Documents are loaded from the data directory using LlamaIndex SimpleDirectoryReader.
@@ -209,7 +186,7 @@ Currently supported formats:
 - PDF
 - TXT
 
-The ingestion pipeline supports recursive document discovery.
+The ingestion pipeline supports recursive document discovery. Documents are matched to the metadata catalog by filename; duplicate catalog IDs are rejected. Each chunk inherits `catalog_document_id`, owner and document date. Use unique basenames and maintain catalog coverage.
 
 PDF documents are loaded with page-level metadata where available.
 
@@ -282,6 +259,8 @@ The threshold is provisional and has not been optimized using a formal evaluatio
 
 Similarity scores should not be interpreted as calibrated confidence probabilities.
 
+Scoped retrieval uses a metadata IN filter on `catalog_document_id`. A missing selection allows unrestricted retrieval; an empty selection returns no content.
+
 ## 12. Response Generation
 
 Qwen3 is used to generate responses based on retrieved document content.
@@ -293,7 +272,8 @@ Current model configuration:
 | Model | qwen3:8b |
 | Provider | Ollama |
 | Base URL | http://localhost:11434 |
-| Context window | 8192 |
+| Configured context window | 8192 tokens |
+| Observed Ollama context | 4096 tokens |
 | Request timeout | 180 seconds |
 
 The response generation prompt instructs the model to:
@@ -306,11 +286,17 @@ The response generation prompt instructs the model to:
 
 These instructions reduce hallucination risk but do not guarantee hallucination-free responses.
 
+### Agent-specific thinking and performance
+
+`get_llm(thinking: bool = False)` allows per-agent configuration. The latest confirmed selective configuration enabled thinking for Router and Reader and disabled it for Finder. Disabling dedicated thinking does not eliminate reasoning, and does not directly change embeddings or vector similarity.
+
+Ollama reported 100% CPU inference, approximately 5.9 GB loaded model size and a 4096-token context despite the configured 8192. The discrepancy and inference bottlenecks require further investigation.
+
 ## 13. Document Metadata Management
 
-A JSON-based metadata catalog is being introduced to support structured document discovery.
+A JSON-based metadata catalog supports structured document discovery.
 
-Planned catalog location:
+Catalog location:
 
 ```text
 data/metadata.json
@@ -338,65 +324,63 @@ The example owner and date are synthetic development values.
 | owner | Assigned document owner |
 | document_date | Assigned date associated with the document |
 
-The document identifier will connect metadata search results to the corresponding document chunks stored in ChromaDB.
+The document identifier connects metadata search results to the corresponding document chunks stored in ChromaDB.
 
-All chunks belonging to the same source document will share the same document identifier while retaining independent node identifiers.
+All chunks belonging to the same source document share the same catalog document identifier while retaining independent node identifiers.
 
-Metadata enrichment and filtered vector retrieval are currently pending implementation.
+Metadata enrichment and filtered vector retrieval are implemented. The indexed field is `catalog_document_id` to avoid collision with LlamaIndex internal identifiers.
 
 ## 14. Project Structure
 
 ```text
 rag_chatbot/
-│
-├── agents/
-│   ├── __init__.py
-│   ├── router_agent.py
-│   ├── finder_agent.py
-│   └── reader_agent.py
-│
-├── tools/
-│   ├── __init__.py
-│   ├── metadata_tools.py
-│   └── retrieval_tools.py
-│
-├── tests/
-│   ├── test_function_agent.py
-│   └── test_agent_workflow.py
-│
-├── data/
-│   ├── cloud_computing.txt
-│   ├── machine_learning.txt
-│   ├── sample.txt
-│   ├── slides-style.pdf
-│   ├── vector_database.txt
-│   └── metadata.json
-│
-├── ingestion.py
-├── embeddings.py
-├── indexing.py
-├── vector_store.py
-├── retriever.py
-├── postprocessor.py
-├── prompts.py
-├── query_engine.py
-├── main.py
-│
-├── check_ollama.py
-├── test_ollama.py
-├── test_embeddings.py
-├── test_vector_store.py
-├── test_function_agent.py
-│
-├── requirements.txt
-├── README.md
-├── .gitignore
-└── .env
+|-- agents/
+|   |-- __init__.py
+|   |-- router_agent.py
+|   |-- finder_agent.py
+|   `-- reader_agent.py
+|-- tools/
+|   |-- __init__.py
+|   |-- metadata_tools.py
+|   |-- discovery_tools.py
+|   |-- retrieval_tools.py
+|   `-- workflow_tools.py
+|-- tests/
+|   |-- test_function_agent.py
+|   |-- test_agent_workflow.py
+|   |-- test_discovery_tools.py
+|   |-- test_filtered_retrieval.py
+|   |-- test_metadata_tools.py
+|   |-- test_reader_agent.py
+|   |-- test_retrieval_tools.py
+|   `-- test_chat_service.py
+|-- data/
+|   `-- metadata.json
+|-- ingestion.py
+|-- embeddings.py
+|-- indexing.py
+|-- vector_store.py
+|-- retriever.py
+|-- postprocessor.py
+|-- prompts.py
+|-- query_engine.py
+|-- main.py
+|-- agent_main.py
+|-- workflow.py
+|-- api.py
+|-- schemas.py
+|-- chat_service.py
+|-- check_ollama.py
+|-- test_ollama.py
+|-- test_embeddings.py
+|-- test_vector_store.py
+|-- test_function_agent.py
+|-- requirements.txt
+|-- README.md
+`-- .gitignore
 ```
 
-The agents and tools directories represent the developing multi-agent architecture. Their presence does not indicate that all modules are fully implemented.
-
-The metadata catalog is being introduced, and the duplicate root-level FunctionAgent test will be consolidated later.
+Source PDF/TXT documents are local and were deliberately excluded from today's commits pending authorization. `frontend.py` is planned, not implemented. The existing duplicate root-level FunctionAgent test is retained pending consolidation.
 
 ## 15. Module Responsibilities
 
@@ -410,7 +394,12 @@ The metadata catalog is being introduced, and the duplicate root-level FunctionA
 | postprocessor.py | Similarity-based filtering |
 | prompts.py | Response generation instructions |
 | query_engine.py | Retrieval and response synthesis |
-| main.py | Existing chatbot entry point |
+| main.py | Traditional CLI and configurable LLM initialization |
+| agent_main.py | Multi-agent CLI and event monitoring |
+| workflow.py | Three-agent factory and initial state |
+| api.py | FastAPI routes |
+| schemas.py | Pydantic API contracts |
+| chat_service.py | Reusable asynchronous workflow execution; verification pending |
 | agents/ | Specialized agent implementations |
 | tools/ | Functions exposed to agents |
 | tests/ | Agent and workflow testing |
@@ -432,6 +421,7 @@ For authorized repository users:
 ```bash
 git clone https://github.com/ts-cy1/rag_chatbot.git
 cd rag_chatbot
+git switch feature/agent-workflow
 ```
 
 ### Step 2: Create a Virtual Environment
@@ -482,7 +472,7 @@ This command is unnecessary if the Ollama server is already running.
 
 ### Step 6: Add Documents
 
-Place authorized PDF and TXT documents inside the data directory.
+Place authorized PDF and TXT documents inside the data directory and ensure their filenames and unique IDs match `data/metadata.json`. The current catalog references cloud_computing.txt, machine_learning.txt, sample.txt, slides-style.pdf, vector_database.txt and resume.txt. These fixtures are not included in today's push; obtain authorized copies or adapt the catalog and tests to approved synthetic fixtures.
 
 ### Step 7: Build the Vector Index
 
@@ -501,6 +491,20 @@ python main.py
 The existing chatbot operates through a command-line interface.
 
 Enter exit to terminate the session.
+
+### Step 9: Start the multi-agent CLI
+
+```powershell
+python -u agent_main.py
+```
+
+### Step 10: Start the initial API
+
+```powershell
+python -m uvicorn api:app --reload
+```
+
+Open http://127.0.0.1:8000/docs. Press Ctrl+C in the server terminal to stop it.
 
 ## 17. Testing
 
@@ -539,6 +543,21 @@ python -u tests/test_function_agent.py
 ```bash
 python -u tests/test_agent_workflow.py
 ```
+
+### Additional development tests
+
+Run from the project root with the required local documents and index available:
+
+```powershell
+python -u -m tests.test_metadata_tools
+python -u -m tests.test_filtered_retrieval
+python -u -m tests.test_retrieval_tools
+python -u -m tests.test_discovery_tools
+python -u -m tests.test_reader_agent
+python -u -m tests.test_chat_service
+```
+
+These are available development test entry points, not a claim that all have passed. ChatService, semantic discovery and full Reader tests remain unverified.
 
 ## 18. Verified AgentWorkflow Results
 
@@ -584,14 +603,18 @@ These document names are synthetic test records used to validate agent communica
 | Finder-to-Router handoff | Passed |
 | Manager-generated final response | Passed |
 | Workflow event monitoring | Passed |
-| Reader Agent integration | Pending |
-| Three-agent workflow | Pending |
+| Reader Agent integration | Implemented; full execution pending |
+| Three-agent workflow | Configured; combined-query test unsuccessful |
 
 An earlier workflow test demonstrated that the Finder could terminate the workflow directly without returning control to the Router.
 
 The Finder system prompt was strengthened to explicitly require a handoff back to the Router. A subsequent execution trace confirmed the intended handoff sequence.
 
 This validates the prototype for the tested query but does not establish deterministic handoff reliability across all queries.
+
+### Day 2 observations
+
+Keyword discovery for `cloud computing` identified DOC001 (cloud_computing.txt) and DOC006 (resume.txt). With thinking disabled for all agents, Router skipped Reader and generated unsupported document explanations, including deployment models absent from the source. With Router and Reader thinking enabled and Finder thinking disabled, the workflow reached Reader but timed out after 600 seconds before retrieval. A Router-on/Finder-off/Reader-off diagnostic was proposed but not confirmed. These results do not establish grounded end-to-end execution.
 
 ## 19. Workflow Event Monitoring
 
@@ -611,6 +634,8 @@ Event monitoring helps identify:
 - Repeated tool calls
 - Premature workflow termination
 - Potential handoff loops
+
+Timing instrumentation using `time.perf_counter()` was prepared to measure total duration and time between events. No validated performance benchmark is available yet.
 
 ## 20. Version Control
 
@@ -658,80 +683,90 @@ The environment file has been removed from the current tracked repository versio
 
 ## 22. Current Limitations
 
-- The complete three-agent architecture is not yet operational.
-- The current Finder prototype uses synthetic metadata.
-- Agent handoffs depend on LLM decisions and prompt compliance.
-- Strict programmatic workflow enforcement is not yet implemented.
-- Metadata-filtered retrieval is not yet implemented.
-- The current retrieval threshold is manually configured.
-- Retrieval quality has not been formally benchmarked.
-- Response accuracy has not been evaluated using a standardized dataset.
-- New documents require manual index rebuilding.
-- Index rebuilding is not atomic.
-- Persistent conversational memory is not implemented.
-- Scanned PDFs may require additional OCR support.
-- Local inference latency depends on available hardware.
-- No graphical user interface is currently implemented.
+- Combined discovery and content analysis has not completed successfully with verified grounding.
+- Router can skip Reader; deterministic completion validation is pending.
+- CPU inference and repeated LLM calls can exceed the 600-second workflow timeout.
+- Semantic discovery is approximate; keyword matching is limited to indexed chunks.
+- Similarity cutoff is provisional; retrieval and response quality lack formal benchmarks.
+- Full document reading can exceed the model context window.
+- New documents require manual, non-atomic index rebuilding.
+- No persistent conversational memory; scanned PDFs may need OCR.
+- API currently echoes input rather than invoking the workflow; health endpoint checks liveness only.
+- ChatService integration, API error handling, authentication and Streamlit frontend are pending.
+- Local test documents must be supplied separately on a fresh clone.
 
 ## 23. Development Roadmap
 
-### Phase 1: Traditional RAG
-
-Status: Completed
-
-- Document ingestion
-- Chunking
-- Embedding generation
-- Vector storage
-- Semantic retrieval
-- Response synthesis
-
-### Phase 2: AgentWorkflow Prototype
-
-Status: Completed for the tested scenario
-
-- FunctionAgent
-- FunctionTool
-- Router-Finder communication
-- Bidirectional handoffs
-- Event monitoring
-
-### Phase 3: Metadata Management
-
-Status: In Progress
-
-- JSON metadata catalog
-- Document identifiers
-- Metadata enrichment
-- Structured metadata search
-
-### Phase 4: Multi-Agent Integration
-
-Status: Pending
-
-- Finder Agent
-- Reader Agent
-- Router Agent
-- Shared workflow state
-- Metadata-filtered retrieval
-- Three-agent orchestration
-
-### Phase 5: Evaluation and Optimization
-
-Status: Pending
-
-- Routing accuracy
-- Retrieval accuracy
-- Handoff reliability
-- Response groundedness
-- Latency measurement
-- Error handling
-- Performance optimization
+| Phase | Status |
+|---|---|
+| Traditional RAG | Operational for tested scenarios |
+| AgentWorkflow prototype | Validated for Router–Finder handoffs |
+| Metadata management | Implemented and tested |
+| Multi-agent integration | Implemented; end-to-end grounding and latency unresolved |
+| API foundation | GET and dummy POST endpoints verified |
+| ChatService and Streamlit integration | Pending verification and integration |
+| Evaluation and optimization | Pending formal evaluation and deterministic enforcement |
 
 ## 24. Project Status
 
-Active development.
+Active development on `feature/agent-workflow`. The traditional CLI remains available. The multi-agent implementation and API foundation have been committed and pushed; do not merge into main until the relevant tests and review are complete.
 
-The traditional RAG chatbot is operational, and the foundational LlamaIndex AgentWorkflow prototype has been validated.
+## 25. FastAPI and Application Integration
 
-Current development is focused on metadata management and integration of the complete Router-Finder-Reader architecture.
+```mermaid
+flowchart TD
+    S[Streamlit - planned] -->|HTTP POST /chat| A[FastAPI]
+    A --> C[ChatService - integration pending]
+    C --> W[AgentWorkflow]
+    W --> O[Ollama and ChromaDB tools]
+```
+
+The diagram represents the target integration, not the currently connected execution path.
+
+| Endpoint | Method | Current behavior |
+|---|---|---|
+| `/` | GET | API running message |
+| `/health` | GET | API liveness status |
+| `/chat` | POST | Echoes validated question |
+| `/docs` | GET | Swagger UI |
+
+`schemas.py` defines `ChatRequest` (string question, minimum length 1) and `ChatResponse` (string answer). Whitespace-only questions are not currently rejected by the length constraint.
+
+Example request:
+
+```json
+{"question": "What is cloud computing?"}
+```
+
+Current response (HTTP 200):
+
+```json
+{"answer": "You asked: What is cloud computing?"}
+```
+
+Submitting two JSON objects in one body produced HTTP 422 with a JSON decode error. Correcting the body produced HTTP 200. This verifies API transport and validation, not AI inference.
+
+### ChatService
+
+`chat_service.py` separates workflow execution from terminal input/output. It initializes the workflow, creates a fresh context per question, awaits the workflow and returns the answer, execution time, Finder/Reader execution flags, discovery method, selected document IDs and retrieved chunk count. The service and its test have been committed, but independent execution and connection to `/chat` remain unverified.
+
+### Added dependencies
+
+```text
+fastapi==0.166.0
+pydantic==2.14.4
+requests==2.34.2
+streamlit==1.68.0
+uvicorn[standard]==0.56.0
+```
+
+These versions were reported by the local environment. Dependency consistency was checked with `python -m pip check` and no broken requirements were reported.
+
+### Next steps
+
+1. Test ChatService independently.
+2. Extend the response schema and connect `/chat` to ChatService.
+3. Handle workflow exceptions and timeouts explicitly.
+4. Implement Streamlit and connect it using HTTP requests.
+5. Verify end-to-end behavior and address grounding and latency separately.
+
