@@ -1,0 +1,38 @@
+[
+    {
+        "document_id": "DOC001",
+        "file_name": "cloud_computing.txt",
+        "owner": "Rahul",
+        "document_date": "2026-12-08"
+    },
+    {
+        "document_id": "DOC002",
+        "file_name": "machine_learning.txt",
+        "owner": "Rahul",
+        "document_date": "2026-12-08"
+    },
+    {
+        "document_id": "DOC003",
+        "file_name": "sample.txt",
+        "owner": "Amit",
+        "document_date": "2026-12-07"
+    },
+    {
+        "document_id": "DOC004",
+        "file_name": "slides-style.pdf",
+        "owner": "Priya",
+        "document_date": "2026-12-09"
+    },
+    {
+        "document_id": "DOC005",
+        "file_name": "vector_database.txt",
+        "owner": "Amit",
+        "document_date": "2026-12-09"
+    },
+    {
+        "document_id": "DOC006",
+        "file_name": "resume.txt",
+        "owner": "Arjun",
+        "document_date": "2026-12-09"
+    }
+]

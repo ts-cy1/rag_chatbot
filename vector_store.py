@@ -1,4 +1,5 @@
 
+import os
 from pathlib import Path
 
 import chromadb
@@ -7,7 +8,13 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.core import StorageContext
 
 
-DB_PATH = Path(__file__).parent / "chroma_db"
+DB_PATH = (
+    Path(os.environ["LOCALAPPDATA"])
+    / "rag_chatbot"
+    / "chroma_db"
+)
+
+DB_PATH.mkdir(parents=True, exist_ok=True)
 
 COLLECTION_NAME = "rag_documents"
 

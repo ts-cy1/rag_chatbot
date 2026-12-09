@@ -2,14 +2,43 @@
 from indexing import load_index
 from postprocessor import get_similarity_postprocessor
 
+from llama_index.core.vector_stores import (
+    MetadataFilter,
+    MetadataFilters,
+    FilterOperator
+)
 
-def create_retriever(index, top_k=3):
 
-    retriever = index.as_retriever(
-        similarity_top_k=top_k
+def create_retriever(
+    index,
+    top_k=3,
+    document_ids=None
+):
+
+    if document_ids is None:
+        return index.as_retriever(
+            similarity_top_k=top_k
+        )
+
+    if not document_ids:
+        raise ValueError(
+            "No matching document IDs provided."
+        )
+
+    filters = MetadataFilters(
+        filters=[
+            MetadataFilter(
+                key="catalog_document_id",
+                value=document_ids,
+                operator=FilterOperator.IN
+            )
+        ]
     )
 
-    return retriever
+    return index.as_retriever(
+        similarity_top_k=top_k,
+        filters=filters
+    )
 
 
 def retrieve_documents(retriever, query):

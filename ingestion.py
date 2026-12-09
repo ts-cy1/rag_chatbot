@@ -3,11 +3,50 @@ from pathlib import Path
 
 from llama_index.core import SimpleDirectoryReader
 from llama_index.core.node_parser import SentenceSplitter
+from tools.metadata_tools import load_metadata
 
 
 # 1. Define the document directory
 DATA_DIR = Path(__file__).parent / "data"
 
+def enrich_metadata(documents):
+    """
+    Attach catalog metadata to loaded documents.
+    """
+
+    metadata_records = load_metadata()
+
+    metadata_lookup = {
+        record["file_name"].casefold(): record
+        for record in metadata_records
+    }
+
+    for document in documents:
+
+        file_name = document.metadata.get(
+            "file_name", ""
+        ).casefold()
+
+        record = metadata_lookup.get(file_name)
+
+        if record is None:
+            raise ValueError(
+                f"Missing metadata for document: {file_name}"
+            )
+
+        document.metadata.update({
+            "catalog_document_id": record["document_id"],
+            "owner": record["owner"],
+            "document_date": record["document_date"]
+        })
+
+        document.excluded_embed_metadata_keys.extend([
+            "catalog_document_id",
+            "owner",
+            "document_date"
+        ])
+
+    return documents
 
 def load_documents():
 
@@ -19,21 +58,29 @@ def load_documents():
 
     documents = reader.load_data()
 
+    documents = enrich_metadata(documents)
+
     print(f"\nDocuments loaded: {len(documents)}")
 
     for document in documents:
 
-        print(
-            "File:",
-            document.metadata.get("file_name")
-        )
+        print("\nFile:", document.metadata.get("file_name"))
 
-        print(
-            "Page:",
-            document.metadata.get("page_label", "N/A")
-        )
+        print("Document ID:",
+            document.metadata.get("catalog_document_id"))
+        
+        print("Owner:",
+              document.metadata.get("owner"))
+
+        print("Document Date:",
+              document.metadata.get("document_date"))
+
+        print("Page:",
+              document.metadata.get("page_label", "N/A"))
 
     return documents
+
+
 
 
 def split_documents(documents):
