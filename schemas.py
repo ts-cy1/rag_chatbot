@@ -9,3 +9,15 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
 
     answer: str
+
+    execution_time: float
+
+    finder_executed: bool
+
+    reader_executed: bool
+
+    discovery_method: str | None = None
+
+    document_ids: list[str] | None = None
+
+    retrieved_chunks: int
