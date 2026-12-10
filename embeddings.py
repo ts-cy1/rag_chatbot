@@ -1,11 +1,16 @@
-from llama_index.embeddings.ollama import OllamaEmbedding
+from functools import lru_cache
+
+from llama_index.embeddings.huggingface import (
+    HuggingFaceEmbedding
+)
 
 
+@lru_cache(maxsize=1)
 def get_embedding_model():
 
-    embedding_model = OllamaEmbedding(
-        model_name="nomic-embed-text:latest",
-        base_url="http://localhost:11434"
+    return HuggingFaceEmbedding(
+        model_name="BAAI/bge-small-en-v1.5",
+        device="cpu",
+        normalize=True,
+        embed_batch_size=32
     )
-
-    return embedding_model

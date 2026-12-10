@@ -8,10 +8,15 @@ from llama_index.core.vector_stores import (
     FilterOperator
 )
 
+from retrieval_config import (
+    SIMILARITY_TOP_K,
+    RETRIEVAL_SIMILARITY_CUTOFF
+)
+
 
 def create_retriever(
     index,
-    top_k=3,
+    top_k=SIMILARITY_TOP_K,
     document_ids=None
 ):
 
@@ -48,8 +53,8 @@ def retrieve_documents(retriever, query):
     print("Nodes before filtering:", len(nodes))
 
     postprocessor = get_similarity_postprocessor(
-        cutoff=0.45
-    )
+    cutoff=RETRIEVAL_SIMILARITY_CUTOFF
+)
 
     filtered_nodes = postprocessor.postprocess_nodes(
         nodes

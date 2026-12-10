@@ -16,7 +16,7 @@ DB_PATH = (
 
 DB_PATH.mkdir(parents=True, exist_ok=True)
 
-COLLECTION_NAME = "rag_documents"
+COLLECTION_NAME = "rag_documents_bge_small_v1_5"
 
 
 def get_client():

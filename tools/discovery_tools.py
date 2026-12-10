@@ -1,6 +1,6 @@
 from vector_store import get_collection
 from tools.metadata_tools import find_documents
-
+from retrieval_config import DISCOVERY_SIMILARITY_CUTOFF
 from tools.retrieval_tools import get_index
 from retriever import create_retriever
 
@@ -160,7 +160,7 @@ def find_documents_by_semantics(
 
     for node in nodes:
 
-        if node.score is None or node.score < 0.45:
+        if node.score is None or node.score < DISCOVERY_SIMILARITY_CUTOFF:
             continue
 
         document_id = node.node.metadata.get(

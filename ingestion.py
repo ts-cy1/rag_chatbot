@@ -87,7 +87,7 @@ def split_documents(documents):
     """Split documents into smaller nodes."""
 
     splitter = SentenceSplitter(
-        chunk_size=512,
+        chunk_size=384,
         chunk_overlap=50
     )
 
