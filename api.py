@@ -1,15 +1,30 @@
 import logging
 import json
+from fastapi import FastAPI, HTTPException, Response, Depends, Request
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 
 from workflows.errors import WorkflowTimeoutError
 
-from schemas import ChatRequest, ChatResponse
 from chat_service import ChatService
+
+from schemas import (
+    ChatRequest,
+    ChatResponse,
+    LoginRequest,
+    LoginResponse
+)
+
+from auth import (
+    authenticate_user,
+    create_session,
+    get_current_user,
+    delete_session,
+    COOKIE_NAME,
+    SESSION_DURATION
+)
 
 
 logger = logging.getLogger(__name__)
@@ -64,12 +79,72 @@ def health_check():
     }
 
 
+@app.post("/login", response_model=LoginResponse)
+async def login(request: LoginRequest, response: Response):
+
+    user = authenticate_user(
+        request.username,
+        request.password
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password"
+        )
+
+    session_id = create_session(user)
+
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=session_id,
+        httponly=True,
+        secure=False,
+        samesite="lax",
+        max_age=SESSION_DURATION,
+        path="/"
+    )
+
+    return LoginResponse(
+        message="Login successful",
+        user_id=user["user_id"],
+        username=user["username"]
+    )
+
+@app.get("/me")
+async def me(
+    current_user: dict = Depends(get_current_user)
+):
+    return current_user
+
+
+@app.post("/logout")
+async def logout(request: Request, response: Response):
+
+    session_id = request.cookies.get(COOKIE_NAME)
+
+    if session_id:
+        delete_session(session_id)
+
+    response.delete_cookie(
+        key=COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=False,
+        samesite="lax"
+    )
+
+    return {"message": "Logout successful"}
+
 # ==========================================
 # NORMAL CHAT ENDPOINT
 # ==========================================
 
 @app.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
+async def chat(
+    request: ChatRequest,
+    current_user: dict = Depends(get_current_user)
+):
 
     question = request.question.strip()
 
@@ -112,7 +187,10 @@ async def chat(request: ChatRequest):
 # ==========================================
 
 @app.post("/chat/stream")
-async def stream_chat(request: ChatRequest):
+async def stream_chat(
+    request: ChatRequest,
+    current_user: dict = Depends(get_current_user)
+):
 
     question = request.question.strip()
 
