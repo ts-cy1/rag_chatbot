@@ -834,3 +834,122 @@ The successful normal metadata trace reached the final Router at 392.92 seconds;
 3. Test error events, health responsiveness during inference and simultaneous requests.
 4. Add deterministic completion checks, strict final-answer isolation and cancellation handling.
 5. Evaluate retrieval quality and implement conversational memory separately.
+
+
+## Groq Migration and Authentication
+
+### LLM Provider Migration
+
+- Migrated from locally hosted Ollama to Groq's cloud-based LLM inference.
+- Retained LlamaIndex AgentWorkflow and the existing multi-agent architecture.
+- Supports asynchronous execution, function calling, agent handoffs and native streaming.
+- LLM configuration is managed through environment variables.
+
+### Embedding and Retrieval Optimization
+
+- Embedding model: BAAI/bge-small-en-v1.5
+- Embedding dimensions: 384
+- Vector database: ChromaDB
+- Chunk size: 384 tokens
+- Chunk overlap: 50 tokens
+- Retrieval top-k: 3
+- Retrieval similarity threshold: 0.52
+- Semantic discovery threshold: 0.45
+- Embedding model caching to avoid repeated initialization.
+
+### Authentication and Session Management
+
+Implemented cookie-based authentication using FastAPI.
+
+Features:
+- Two predefined users with unique user IDs.
+- No signup required.
+- Credential validation using secrets.compare_digest().
+- Cryptographically random session tokens.
+- Server-side in-memory session storage.
+- HTTP-only session cookies.
+- Session expiration after 3600 seconds.
+- Independent sessions for multiple users.
+- Server-side session invalidation on logout.
+- Session count logging.
+- Protected chatbot endpoints.
+
+### API Endpoints
+
+| Method | Endpoint | Authentication |
+|--------|----------|----------------|
+| GET | / | Public |
+| GET | /health | Public |
+| POST | /login | Public |
+| GET | /me | Required |
+| POST | /logout | Session-aware |
+| POST | /chat | Required |
+| POST | /chat/stream | Required |
+
+### Frontend Authentication
+
+The Streamlit frontend provides:
+- Username and password login interface.
+- Persistent HTTP client using requests.Session().
+- Independent session state for each Streamlit client.
+- Authenticated chatbot streaming.
+- User identity displayed in the sidebar.
+- Logout functionality.
+- Conversation display cleared when switching accounts.
+
+### Environment Configuration
+
+Create a local .env file containing:
+
+GROQ_API_KEY=your_api_key
+GROQ_MODEL=openai/gpt-oss-120b
+
+Never commit the .env file or API credentials.
+
+### Running the Application
+
+Start the FastAPI backend:
+
+```bash
+python -m uvicorn api:app --reload
+```
+
+Start Streamlit in a separate terminal:
+
+```bash
+python -m streamlit run frontend.py
+```
+
+### Authentication Testing
+
+Run the authentication unit tests:
+
+```bash
+python -m tests.test_auth
+```
+
+With FastAPI running, execute the integration tests:
+
+```bash
+python -m tests.test_auth_api
+```
+
+Verified:
+- Successful authentication for both users.
+- Unique session cookies.
+- Independent user identities.
+- Cookie removal on logout.
+- Rejection of logged-out users.
+- Server-side session token invalidation.
+- Isolation between active user sessions.
+
+### Current Limitations
+
+- Hardcoded credentials are intended for development only.
+- Sessions are stored in memory and lost on server restart.
+- Session storage is not shared across multiple backend workers.
+- HTTPS-only cookies are not enabled for local development.
+- No maximum active session limit.
+- Automatic frontend session-expiration handling is pending.
+- Authentication does not enforce document-level authorization.
+- Retrieval thresholds require broader evaluation before production use.
