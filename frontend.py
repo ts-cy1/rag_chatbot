@@ -6,10 +6,50 @@ import requests
 
 API_URL = "http://127.0.0.1:8000"
 
+def login_user(username: str, password: str):
+
+    response = st.session_state.http_session.post(
+        f"{API_URL}/login",
+        json={
+            "username": username,
+            "password": password
+        },
+        timeout=10
+    )
+
+    if response.status_code == 200:
+        st.session_state.authenticated = True
+        st.session_state.user = response.json()
+        return True
+
+    if response.status_code == 401:
+        return False
+
+    response.raise_for_status()
+
+
+def logout_user():
+
+    response = st.session_state.http_session.post(
+        f"{API_URL}/logout",
+        timeout=10
+    )
+
+    response.raise_for_status()
+
+    st.session_state.http_session.close()
+    st.session_state.http_session = requests.Session()
+
+    st.session_state.authenticated = False
+    st.session_state.user = None
+    st.session_state.messages = []
+
+    st.rerun()
+
 
 def stream_chatbot_response(question: str):
 
-    with requests.post(
+    with st.session_state.http_session.post(
         f"{API_URL}/chat/stream",
         json={"question": question},
         stream=True,
@@ -26,7 +66,40 @@ def stream_chatbot_response(question: str):
 
                 yield event
 
+def show_login_page():
 
+    st.title("Multi-Agent RAG Chatbot")
+    st.caption("Sign in to access your chatbot")
+
+    with st.form("login_form"):
+
+        username = st.text_input("Username")
+
+        password = st.text_input(
+            "Password",
+            type="password"
+        )
+
+        submitted = st.form_submit_button(
+            "Login",
+            use_container_width=True
+        )
+
+        if submitted:
+
+            if not username.strip() or not password:
+                st.warning("Please enter your credentials.")
+                return
+
+            try:
+                if login_user(username.strip(), password):
+                    st.session_state.messages = []
+                    st.rerun()
+                else:
+                    st.error("Invalid username or password.")
+
+            except requests.exceptions.RequestException:
+                st.error("Unable to complete login. Check the backend.")
 
 
 st.set_page_config(
@@ -35,11 +108,44 @@ st.set_page_config(
     layout="wide"
 )
 
+if "http_session" not in st.session_state:
+    st.session_state.http_session = requests.Session()
+
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+
+if "user" not in st.session_state:
+    st.session_state.user = None
+
+if not st.session_state.authenticated:
+    show_login_page()
+    st.stop()
+
 st.title("Multi-Agent RAG Chatbot")
 
 st.caption(
-    "Powered by LlamaIndex, Ollama and ChromaDB"
+    "Powered by LlamaIndex, Groq and ChromaDB"
 )
+
+st.sidebar.subheader("Account")
+
+st.sidebar.write(
+    f"Logged in as: {st.session_state.user['username']}"
+)
+
+st.sidebar.caption(
+    f"User ID: {st.session_state.user['user_id']}"
+)
+
+st.sidebar.divider()
+
+if st.sidebar.button("Logout", use_container_width=True):
+
+    try:
+        logout_user()
+
+    except requests.exceptions.RequestException:
+        st.sidebar.error("Logout failed. Please try again.")
 
 
 
