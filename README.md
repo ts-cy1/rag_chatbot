@@ -2,9 +2,9 @@
 
 A locally hosted Retrieval-Augmented Generation (RAG) chatbot built using Python, LlamaIndex, Ollama, Qwen3 and ChromaDB.
 
-The traditional RAG pipeline remains available. A three-agent implementation using LlamaIndex AgentWorkflow and an initial FastAPI backend are under active development. Document discovery and API transport have been demonstrated; complete grounded multi-agent execution and frontend integration remain unverified.
+The traditional RAG pipeline remains available. The three-agent implementation uses LlamaIndex AgentWorkflow with a FastAPI backend and Streamlit frontend. Normal HTTP chat and native incremental streaming have been demonstrated. Complete grounded combined-agent execution remains unverified.
 
-**Last updated:** 9 December 2026
+**Last updated:** 10 December 2026
 
 ## 1. Project Objectives
 
@@ -34,8 +34,8 @@ The traditional RAG pipeline remains available. A three-agent implementation usi
 | FastAPI | HTTP API endpoints |
 | Uvicorn | ASGI server |
 | Pydantic | Request and response validation |
-| Streamlit | Planned browser interface |
-| Requests | Planned HTTP client |
+| Streamlit | Browser chat interface |
+| Requests | HTTP and NDJSON streaming client |
 | Asyncio | Asynchronous agent execution |
 | Git and GitHub | Version control |
 | VS Code | Development environment |
@@ -44,28 +44,20 @@ The traditional RAG pipeline remains available. A three-agent implementation usi
 
 ### Implemented and demonstrated
 
-- [x] Traditional local RAG: PDF/TXT ingestion, chunking, embeddings, persistent ChromaDB, retrieval and response synthesis.
-- [x] JSON metadata catalog, unique ID validation and metadata enrichment.
-- [x] Metadata-filtered retrieval in standalone tests.
-- [x] Router/Finder/Reader definitions and AgentWorkflow configuration.
-- [x] Metadata and keyword discovery; Router–Finder bidirectional handoffs.
-- [x] Router-to-Reader delegation in a selective-thinking test.
-- [x] Shared workflow state and configurable thinking mode.
-- [x] FastAPI application, Uvicorn, Swagger UI, GET endpoints and dummy POST endpoint.
-- [x] Malformed JSON rejection and successful corrected request (HTTP 200).
+- [x] Traditional RAG, metadata enrichment and standalone filtered retrieval.
+- [x] Router/Finder/Reader configuration and Router–Finder handoffs.
+- [x] Metadata and keyword discovery; Router-to-Reader delegation observed.
+- [x] FastAPI, Pydantic validation and reusable ChatService.
+- [x] Streamlit integration: greeting and metadata discovery through normal HTTP chat.
+- [x] Native Ollama/LlamaIndex streaming, AgentStream, asynchronous service generator and NDJSON transport.
+- [x] Live Streamlit response rendering confirmed by developer.
 
-### Implemented or prepared; verification pending
+### Verification pending
 
-- [ ] Semantic document discovery through the agent workflow.
-- [ ] Complete Reader execution and grounded combined-query response.
-- [ ] Execution timing instrumentation and latency benchmarking.
-- [ ] Independent ChatService test and connection to FastAPI.
-
-### Future enhancements
-
-- [ ] Streamlit frontend and end-to-end HTTP integration.
-- [ ] Deterministic completion validation, timeout handling and evaluation.
-- [ ] Conversational memory, incremental indexing and document upload interface.
+- [ ] Semantic discovery and complete grounded Reader/combined workflow execution.
+- [ ] Multi-agent streaming, error-path tests and concurrent request isolation.
+- [ ] Deterministic completion validation, strict final-answer isolation and latency optimization.
+- [ ] Persistent conversational memory, incremental indexing and document upload.
 
 ## 4. Existing RAG Architecture
 
@@ -353,9 +345,18 @@ rag_chatbot/
 |   |-- test_metadata_tools.py
 |   |-- test_reader_agent.py
 |   |-- test_retrieval_tools.py
-|   `-- test_chat_service.py
+|   |-- test_chat_service.py
+|   |-- test_llm_streaming.py
+|   |-- test_agent_streaming.py
+|   `-- test_stream_service.py
 |-- data/
-|   `-- metadata.json
+|   |-- metadata.json
+|   |-- cloud_computing.txt
+|   |-- machine_learning.txt
+|   |-- sample.txt
+|   |-- slides-style.pdf
+|   |-- vector_database.txt
+|   `-- resume.txt
 |-- ingestion.py
 |-- embeddings.py
 |-- indexing.py
@@ -370,6 +371,7 @@ rag_chatbot/
 |-- api.py
 |-- schemas.py
 |-- chat_service.py
+|-- frontend.py
 |-- check_ollama.py
 |-- test_ollama.py
 |-- test_embeddings.py
@@ -380,7 +382,7 @@ rag_chatbot/
 `-- .gitignore
 ```
 
-Source PDF/TXT documents are local and were deliberately excluded from today's commits pending authorization. `frontend.py` is planned, not implemented. The existing duplicate root-level FunctionAgent test is retained pending consolidation.
+Six sample documents were committed for discovery and retrieval testing. Only authorized documents should be added. The existing duplicate root-level FunctionAgent test is retained pending consolidation.
 
 ## 15. Module Responsibilities
 
@@ -399,7 +401,8 @@ Source PDF/TXT documents are local and were deliberately excluded from today's c
 | workflow.py | Three-agent factory and initial state |
 | api.py | FastAPI routes |
 | schemas.py | Pydantic API contracts |
-| chat_service.py | Reusable asynchronous workflow execution; verification pending |
+| chat_service.py | Reusable asynchronous workflow execution and event streaming |
+| frontend.py | Streamlit chat interface and NDJSON client |
 | agents/ | Specialized agent implementations |
 | tools/ | Functions exposed to agents |
 | tests/ | Agent and workflow testing |
@@ -472,7 +475,7 @@ This command is unnecessary if the Ollama server is already running.
 
 ### Step 6: Add Documents
 
-Place authorized PDF and TXT documents inside the data directory and ensure their filenames and unique IDs match `data/metadata.json`. The current catalog references cloud_computing.txt, machine_learning.txt, sample.txt, slides-style.pdf, vector_database.txt and resume.txt. These fixtures are not included in today's push; obtain authorized copies or adapt the catalog and tests to approved synthetic fixtures.
+Place authorized PDF and TXT documents inside the data directory and ensure their filenames and unique IDs match `data/metadata.json`. The current catalog references cloud_computing.txt, machine_learning.txt, sample.txt, slides-style.pdf, vector_database.txt and resume.txt. These sample fixtures were committed separately; verify their availability after cloning.
 
 ### Step 7: Build the Vector Index
 
@@ -498,13 +501,23 @@ Enter exit to terminate the session.
 python -u agent_main.py
 ```
 
-### Step 10: Start the initial API
+### Step 10: Start the API
 
 ```powershell
 python -m uvicorn api:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs. Press Ctrl+C in the server terminal to stop it.
+
+### Step 11: Start Streamlit in a second terminal
+
+Activate the same environment and run from the project root:
+
+```powershell
+python -m streamlit run frontend.py
+```
+
+Open http://localhost:8501. Keep Ollama and FastAPI running. The frontend uses `/chat/stream`; `/chat` remains available for non-streaming clients.
 
 ## 17. Testing
 
@@ -557,7 +570,23 @@ python -u -m tests.test_reader_agent
 python -u -m tests.test_chat_service
 ```
 
-These are available development test entry points, not a claim that all have passed. ChatService, semantic discovery and full Reader tests remain unverified.
+These are available development test entry points, not a claim that all have passed. Semantic discovery and full Reader tests remain unverified. The independent ChatService metadata test timed out, but subsequent normal HTTP metadata chat succeeded.
+
+### Native streaming tests
+
+```powershell
+python -u -m tests.test_llm_streaming
+python -u -m tests.test_agent_streaming
+python -u -m tests.test_stream_service
+```
+
+With FastAPI running, test HTTP streaming in PowerShell:
+
+```powershell
+'{"question":"hi"}' | curl.exe -N -X POST "http://127.0.0.1:8000/chat/stream" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+These are interactive diagnostic scripts, not a comprehensive automated regression suite.
 
 ## 18. Verified AgentWorkflow Results
 
@@ -623,7 +652,8 @@ The AgentWorkflow prototype uses event streaming to monitor agent execution.
 | Event | Purpose |
 |---|---|
 | AgentInput | Identifies the currently active agent |
-| AgentOutput | Displays generated agent output |
+| AgentStream | Incremental model text and agent identity |
+| AgentOutput | Completed agent output event (not consumed by the current service) |
 | ToolCall | Identifies tool invocation and arguments |
 | ToolCallResult | Displays tool execution results |
 
@@ -635,7 +665,7 @@ Event monitoring helps identify:
 - Premature workflow termination
 - Potential handoff loops
 
-Timing instrumentation using `time.perf_counter()` was prepared to measure total duration and time between events. No validated performance benchmark is available yet.
+Timing instrumentation uses `time.perf_counter()`. A streaming service greeting completed in 144.39 seconds. This is a single observation, not a performance benchmark.
 
 ## 20. Version Control
 
@@ -683,72 +713,92 @@ The environment file has been removed from the current tracked repository versio
 
 ## 22. Current Limitations
 
-- Combined discovery and content analysis has not completed successfully with verified grounding.
-- Router can skip Reader; deterministic completion validation is pending.
-- CPU inference and repeated LLM calls can exceed the 600-second workflow timeout.
-- Semantic discovery is approximate; keyword matching is limited to indexed chunks.
-- Similarity cutoff is provisional; retrieval and response quality lack formal benchmarks.
-- Full document reading can exceed the model context window.
-- New documents require manual, non-atomic index rebuilding.
-- No persistent conversational memory; scanned PDFs may need OCR.
-- API currently echoes input rather than invoking the workflow; health endpoint checks liveness only.
-- ChatService integration, API error handling, authentication and Streamlit frontend are pending.
-- Local test documents must be supplied separately on a fresh clone.
+- Combined discovery and content analysis has not completed successfully with verified grounding. Router can skip Reader; deterministic completion validation is pending.
+- CPU inference and repeated LLM calls can exceed the 600-second workflow timeout. Streaming improves perceived responsiveness, not inference speed.
+- Router-only streaming is provisional: intermediate text can appear before reset. Strict final-answer isolation is not implemented.
+- Concurrent requests, shared workflow safety and client-disconnection cancellation remain unverified. Some synchronous tool operations may still block the event loop.
+- Semantic discovery is approximate; keyword matching is limited to indexed chunks. Similarity cutoff is provisional.
+- Full document reading can exceed the model context window. New documents require manual, non-atomic index rebuilding.
+- Streamlit history is display-only; fresh workflow contexts do not provide conversational memory.
+- No authentication or production deployment validation. Health endpoint checks liveness only. Scanned PDFs may require OCR.
+- Streaming exception handling is implemented but error paths have not been independently verified.
 
 ## 23. Development Roadmap
 
 | Phase | Status |
 |---|---|
 | Traditional RAG | Operational for tested scenarios |
-| AgentWorkflow prototype | Validated for Router–Finder handoffs |
-| Metadata management | Implemented and tested |
-| Multi-agent integration | Implemented; end-to-end grounding and latency unresolved |
-| API foundation | GET and dummy POST endpoints verified |
-| ChatService and Streamlit integration | Pending verification and integration |
-| Evaluation and optimization | Pending formal evaluation and deterministic enforcement |
+| AgentWorkflow and metadata management | Implemented; Router–Finder handoffs verified |
+| Multi-agent integration | Combined grounding and latency unresolved |
+| FastAPI and Streamlit | Normal chat integration demonstrated |
+| Native streaming | End-to-end live rendering demonstrated |
+| Evaluation and optimization | Pending multi-agent, concurrency and error-path tests |
 
 ## 24. Project Status
 
-Active development on `feature/agent-workflow`. The traditional CLI remains available. The multi-agent implementation and API foundation have been committed and pushed; do not merge into main until the relevant tests and review are complete.
+Active development on `feature/agent-workflow`. Day 3 application and streaming test commits were pushed successfully, with a clean working tree reported. The traditional CLI and normal API remain available. Review and further testing are required before merging into main.
 
 ## 25. FastAPI and Application Integration
 
 ```mermaid
 flowchart TD
-    S[Streamlit - planned] -->|HTTP POST /chat| A[FastAPI]
-    A --> C[ChatService - integration pending]
+    S[Streamlit] -->|POST /chat/stream| A[FastAPI]
+    A --> C[ChatService]
     C --> W[AgentWorkflow]
     W --> O[Ollama and ChromaDB tools]
+    W -->|AgentStream and workflow events| C
+    C -->|Event dictionaries| A
+    A -->|NDJSON| S
 ```
 
-The diagram represents the target integration, not the currently connected execution path.
-
-| Endpoint | Method | Current behavior |
+| Method | Endpoint | Behavior |
 |---|---|---|
-| `/` | GET | API running message |
-| `/health` | GET | API liveness status |
-| `/chat` | POST | Echoes validated question |
-| `/docs` | GET | Swagger UI |
+| GET | `/` | API running message |
+| GET | `/health` | Liveness status |
+| POST | `/chat` | Complete workflow response as JSON |
+| POST | `/chat/stream` | Incremental NDJSON events |
+| GET | `/docs` | Generated Swagger UI |
 
-`schemas.py` defines `ChatRequest` (string question, minimum length 1) and `ChatResponse` (string answer). Whitespace-only questions are not currently rejected by the length constraint.
+The application lifespan initializes one reusable ChatService. Each request creates a fresh workflow Context. `ChatRequest` requires a nonempty string question; both routes strip whitespace and reject empty questions with HTTP 422.
 
 Example request:
 
 ```json
-{"question": "What is cloud computing?"}
+{"question":"Find all documents owned by Rahul."}
 ```
 
-Current response (HTTP 200):
+`ChatResponse` includes `answer`, `execution_time` (seconds), `finder_executed`, `reader_executed`, `discovery_method`, `document_ids` and `retrieved_chunks`. The normal route returns HTTP 504 for workflow timeout and HTTP 500 for unexpected errors.
+
+### Native streaming protocol
+
+`ChatService.stream_chat()` is an asynchronous generator consuming `handler.stream_events()`. It yields Router text deltas, workflow status and reset events, then awaits the handler and yields the final answer with execution statistics. FastAPI serializes each event as JSON followed by a newline using `StreamingResponse` with media type `application/x-ndjson`.
+
+| Event | Meaning |
+|---|---|
+| status | Active agent, tool invocation or completion |
+| delta | Newly generated provisional Router text |
+| reset | Clear provisional text when a tool is invoked |
+| done | Authoritative final answer and execution statistics |
+| error | Failure message and application error code |
+
+Illustrative NDJSON stream:
 
 ```json
-{"answer": "You asked: What is cloud computing?"}
+{"type":"status","agent":"Router"}
+{"type":"delta","content":"Hello"}
+{"type":"delta","content":"!"}
+{"type":"done","answer":"Hello!","execution_time":144.39,"finder_executed":false,"reader_executed":false,"discovery_method":null,"document_ids":null,"retrieved_chunks":0}
 ```
 
-Submitting two JSON objects in one body produced HTTP 422 with a JSON decode error. Correcting the body produced HTTP 200. This verifies API transport and validation, not AI inference.
+The example combines illustrative chunk boundaries with the observed greeting duration; it is not a captured wire trace. After HTTP streaming starts, failures are reported as in-band error events (code 504 or 500), not a changed HTTP status.
 
-### ChatService
+### Streamlit frontend
 
-`chat_service.py` separates workflow execution from terminal input/output. It initializes the workflow, creates a fresh context per question, awaits the workflow and returns the answer, execution time, Finder/Reader execution flags, discovery method, selected document IDs and retrieved chunk count. The service and its test have been committed, but independent execution and connection to `/chat` remain unverified.
+The client uses synchronous `requests.post(stream=True, timeout=(5, 620))` and `iter_lines(chunk_size=1)` to consume NDJSON incrementally. Separate `st.empty()` placeholders display workflow status and accumulating text. Reset clears provisional text; done replaces it with the final answer and saves only that answer in session history. Errors and premature stream termination clear incomplete output. The small chunk size favors responsiveness over processing efficiency.
+
+### Asynchronous execution
+
+FastAPI routes, ChatService and workflow event consumption use asynchronous Python. Keyword/semantic discovery and Reader retrieval wrappers offload blocking operations using `asyncio.to_thread`. Streamlit and Requests remain synchronous. A fresh Context helps isolate request state, but shared workflow and Ollama concurrency have not been validated. Sequential agent dependencies remain sequential; asynchronous execution does not guarantee parallel inference.
 
 ### Added dependencies
 
@@ -757,16 +807,30 @@ fastapi==0.166.0
 pydantic==2.14.4
 requests==2.34.2
 streamlit==1.68.0
-uvicorn[standard]==0.56.0
+uvicorn==0.56.0
 ```
 
-These versions were reported by the local environment. Dependency consistency was checked with `python -m pip check` and no broken requirements were reported.
+Versions reported by the development environment; use the committed requirements.txt as the installation source.
+
+### Day 3 verification results
+
+| Test | Result |
+|---|---|
+| Normal HTTP metadata discovery | DOC001 cloud_computing.txt and DOC002 machine_learning.txt returned for Rahul |
+| Normal HTTP greeting | Successful |
+| Native LLM incremental output | Confirmed |
+| AgentWorkflow greeting streaming | Confirmed |
+| Streaming ChatService greeting | Successful; 144.39 seconds |
+| HTTP NDJSON streaming | Developer confirmed |
+| Streamlit live rendering | Developer confirmed |
+| Combined multi-agent streaming, error paths and concurrency | Pending |
+
+The successful normal metadata trace reached the final Router at 392.92 seconds; total duration was not recorded. The earlier independent metadata service test timed out at 600 seconds. These observations motivate latency investigation, not claims of optimized performance.
 
 ### Next steps
 
-1. Test ChatService independently.
-2. Extend the response schema and connect `/chat` to ChatService.
-3. Handle workflow exceptions and timeouts explicitly.
-4. Implement Streamlit and connect it using HTTP requests.
-5. Verify end-to-end behavior and address grounding and latency separately.
-
+1. Verify metadata, Reader and combined-query streaming, including grounding and empty discovery.
+2. Measure time to first visible text and total latency; investigate CPU inference and thinking configuration.
+3. Test error events, health responsiveness during inference and simultaneous requests.
+4. Add deterministic completion checks, strict final-answer isolation and cancellation handling.
+5. Evaluate retrieval quality and implement conversational memory separately.
