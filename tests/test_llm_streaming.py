@@ -6,7 +6,7 @@ from main import get_llm
 
 async def main():
 
-    llm = get_llm(thinking=False)
+    llm = get_llm()
 
     prompt = "Explain cloud computing in three short sentences."
 

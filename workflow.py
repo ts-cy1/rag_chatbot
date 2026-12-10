@@ -1,8 +1,11 @@
 from llama_index.core.agent.workflow import AgentWorkflow
+
 from main import get_llm
+
 from agents.router_agent import create_router_agent
 from agents.finder_agent import create_finder_agent
 from agents.reader_agent import create_reader_agent
+
 
 def get_initial_state():
 
@@ -15,23 +18,20 @@ def get_initial_state():
         "retrieved_content": []
     }
 
+
 def create_workflow():
 
-    router = create_router_agent(
-        get_llm(thinking=True)
-    )
+    llm = get_llm()
 
-    finder = create_finder_agent(
-        get_llm(thinking=False)
-    )
+    router = create_router_agent(llm)
 
-    reader = create_reader_agent(
-        get_llm(thinking=False)
-    )
+    finder = create_finder_agent(llm)
+
+    reader = create_reader_agent(llm)
 
     return AgentWorkflow(
         agents=[router, finder, reader],
         root_agent="Router",
         initial_state=get_initial_state(),
-        timeout=600
+        timeout=120
     )

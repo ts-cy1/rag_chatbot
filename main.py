@@ -1,5 +1,8 @@
 
-from llama_index.llms.ollama import Ollama
+import os
+
+from dotenv import load_dotenv
+from llama_index.llms.groq import Groq
 
 from indexing import build_index, load_index
 from vector_store import get_collection
@@ -7,14 +10,27 @@ from query_engine import RAGQueryEngine
 
 
 # Configure local LLM
-def get_llm(thinking: bool = False):
+load_dotenv()
 
-    return Ollama(
-        model="qwen3:8b",
-        base_url="http://localhost:11434",
-        request_timeout=180.0,
-        context_window=8192,
-        thinking=thinking
+
+# Configure Groq LLM
+def get_llm():
+
+    api_key = os.getenv("GROQ_API_KEY")
+    model = os.getenv("GROQ_MODEL")
+
+    if not api_key:
+        raise ValueError("GROQ_API_KEY is missing.")
+
+    if not model:
+        raise ValueError("GROQ_MODEL is missing.")
+
+    return Groq(
+        model=model,
+        api_key=api_key,
+        temperature=0.1,
+        timeout=60.0,
+        max_retries=2
     )
 
 
@@ -38,7 +54,7 @@ def initialize_index():
 # Start chatbot
 def start_chatbot(query_engine):
 
-    print("\n===== LOCAL RAG CHATBOT =====")
+    print("\n===== Groq RAG CHATBOT =====")
     print("Type 'exit' to quit.")
 
     while True:
@@ -90,7 +106,7 @@ def start_chatbot(query_engine):
 # Application entry point
 def main():
 
-    print("Initializing Qwen3...")
+    print("Initializing Groq LLM...")
 
     llm = get_llm()
 
