@@ -1,0 +1,72 @@
+
+name: rag-chatbot
+
+services:
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+
+    image: rag-chatbot-backend:1.0
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      CHROMA_DB_PATH: /app/storage/chroma_db
+      HF_HOME: /app/model_cache
+
+    volumes:
+      - ./data:/app/data:ro
+      - chroma_data:/app/storage/chroma_db
+      - model_cache:/app/model_cache
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+    restart: unless-stopped
+
+    networks:
+      - rag_network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+
+    image: rag-chatbot-frontend:1.0
+
+    ports:
+      - "127.0.0.1:8501:8501"
+
+    environment:
+      API_URL: http://backend:8000
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    networks:
+      - rag_network
+
+volumes:
+  chroma_data:
+  model_cache:
+
+networks:
+  rag_network:
+    driver: bridge
