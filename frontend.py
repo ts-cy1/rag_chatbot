@@ -27,9 +27,34 @@ def login_user(username: str, password: str):
 
     response.raise_for_status()
 
+def clear_authentication():
+    st.session_state.http_session.close()
+
+    st.session_state.http_session = requests.Session()
+
+    st.session_state.authenticated = False
+
+    st.session_state.user = None
+
+    st.session_state.messages = []
+
+def validate_authentication() -> bool:
+    response = st.session_state.http_session.get(
+        f"{API_URL}/me",
+        timeout=10
+    )
+
+    if response.status_code == 401:
+        clear_authentication()
+        return False
+
+    response.raise_for_status()
+
+    st.session_state.user = response.json()
+
+    return True
 
 def logout_user():
-
     response = st.session_state.http_session.post(
         f"{API_URL}/logout",
         timeout=10
@@ -37,12 +62,7 @@ def logout_user():
 
     response.raise_for_status()
 
-    st.session_state.http_session.close()
-    st.session_state.http_session = requests.Session()
-
-    st.session_state.authenticated = False
-    st.session_state.user = None
-    st.session_state.messages = []
+    clear_authentication()
 
     st.rerun()
 
@@ -117,7 +137,31 @@ if "authenticated" not in st.session_state:
 if "user" not in st.session_state:
     st.session_state.user = None
 
+if st.session_state.authenticated:
+    try:
+        if not validate_authentication():
+            st.session_state.auth_notice = (
+                "Your session has expired or is invalid. "
+                "Please log in again."
+            )
+
+    except requests.exceptions.RequestException:
+        st.error(
+            "Unable to verify authentication. "
+            "Please check the backend connection."
+        )
+        st.stop()
+
 if not st.session_state.authenticated:
+
+    notice = st.session_state.pop(
+        "auth_notice",
+        None
+    )
+
+    if notice:
+        st.warning(notice)
+
     show_login_page()
     st.stop()
 
@@ -323,15 +367,30 @@ if question:
             )
 
 
-        except requests.exceptions.HTTPError as error:
+        except requests.exceptions.HTTPError as e:
 
             status_placeholder.empty()
-
             response_placeholder.empty()
 
-            st.error(
-                f"Backend error: {error.response.status_code}"
-            )
+            if (
+                e.response is not None
+                and e.response.status_code == 401
+            ):
+                clear_authentication()
+
+                st.session_state.auth_notice = (
+                    "Your session has expired or is invalid. "
+                    "Please log in again."
+                )
+
+                st.rerun()
+
+            else:
+                failed = True
+
+                st.error(
+                    "The backend returned an HTTP error."
+                )
 
 
         except requests.exceptions.RequestException:
