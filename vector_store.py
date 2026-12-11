@@ -8,10 +8,14 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.core import StorageContext
 
 
-DB_PATH = (
-    Path(os.environ["LOCALAPPDATA"])
+DEFAULT_DB_PATH = (
+    Path(os.getenv("LOCALAPPDATA", str(Path.home())))
     / "rag_chatbot"
     / "chroma_db"
+)
+
+DB_PATH = Path(
+    os.getenv("CHROMA_DB_PATH", str(DEFAULT_DB_PATH))
 )
 
 DB_PATH.mkdir(parents=True, exist_ok=True)
