@@ -23,3 +23,11 @@ storage/
 
 # Testing cache
 .pytest_cache/
+
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
