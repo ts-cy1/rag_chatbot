@@ -1131,3 +1131,58 @@ For production deployment, persistent shared revocation
 storage, secure credential management, HTTPS, CSRF
 protection as applicable, rate limiting and authorization
 controls should be implemented.
+
+
+
+## Docker Deployment
+
+The application supports containerized deployment using
+Docker and Docker Compose.
+
+### Docker Architecture
+
+- Backend container: FastAPI, LlamaIndex, Groq,
+  Hugging Face embeddings, ChromaDB and JWT authentication.
+- Frontend container: Streamlit.
+- Internal bridge network for service communication.
+- Persistent volumes for vector storage and model caching.
+- Read-only document bind mount.
+- Runtime environment configuration.
+
+### Build and Run
+
+Configure the .env file using .env.example.
+
+    docker compose build
+    docker compose up -d
+
+### Access
+
+- Frontend: http://localhost:8501
+- Backend: http://localhost:8000
+- Swagger: http://localhost:8000/docs
+
+### Prebuilt Image Deployment
+
+The application can also be distributed as a Docker
+image archive.
+
+    docker save -o rag-chatbot-images.tar rag-chatbot-backend:1.0 rag-chatbot-frontend:1.0
+
+Load the images on the receiving machine:
+
+    docker load -i rag-chatbot-images.tar
+
+Use compose.deploy.yaml as the deployment configuration,
+alongside the required environment file and data directory.
+
+Refer to DEPLOYMENT.md for complete deployment instructions.
+
+### Benefits
+
+- Environment-independent execution
+- Simplified application deployment
+- Isolated application dependencies
+- Persistent vector database storage
+- Reusable embedding model cache
+- Independent frontend and backend containers
