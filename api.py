@@ -1,13 +1,15 @@
+
 import logging
 import json
+import asyncio
+from openai import RateLimitError
+
 from fastapi import FastAPI, HTTPException, Response, Depends, Request
-
-from contextlib import asynccontextmanager
-
 from fastapi.responses import StreamingResponse
-
+from contextlib import asynccontextmanager
 from workflows.errors import WorkflowTimeoutError
 
+from authorization import initialize_authorization_db
 from chat_service import ChatService
 
 from schemas import (
@@ -20,13 +22,11 @@ from schemas import (
 from auth import (
     authenticate_user,
     create_access_token,
-    verify_access_token,
     revoke_access_token,
     get_current_user,
     ACCESS_TOKEN_COOKIE_NAME,
     ACCESS_TOKEN_DURATION
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+
+    initialize_authorization_db()
 
     print("[API] Initializing ChatService...")
 
@@ -80,10 +82,15 @@ def health_check():
     }
 
 
+# ==========================================
+# LOGIN ENDPOINT
+# ==========================================
+
 @app.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, response: Response):
 
-    user = authenticate_user(
+    user = await asyncio.to_thread(
+        authenticate_user,
         request.username,
         request.password
     )
@@ -112,12 +119,22 @@ async def login(request: LoginRequest, response: Response):
         username=user["username"]
     )
 
+
+# ==========================================
+# CURRENT USER ENDPOINT
+# ==========================================
+
 @app.get("/me")
 async def me(
     current_user: dict = Depends(get_current_user)
 ):
+
     return current_user
 
+
+# ==========================================
+# LOGOUT ENDPOINT
+# ==========================================
 
 @app.post("/logout")
 async def logout(request: Request, response: Response):
@@ -140,6 +157,7 @@ async def logout(request: Request, response: Response):
     return {
         "message": "Logout successful"
     }
+
 
 # ==========================================
 # NORMAL CHAT ENDPOINT
@@ -164,9 +182,22 @@ async def chat(
 
         service = app.state.chat_service
 
-        result = await service.chat(question)
+        result = await service.chat(
+            question=question,
+            user_id=current_user["user_id"]
+        )
 
         return ChatResponse(**result)
+
+    except RateLimitError:
+
+        logger.warning("LLM provider rate limit reached.")
+
+        raise HTTPException(
+            status_code=429,
+            detail="AI service is temporarily rate limited. "
+                   "Please try again shortly."
+        )
 
     except WorkflowTimeoutError:
 
@@ -212,9 +243,24 @@ async def stream_chat(
 
         try:
 
-            async for event in service.stream_chat(question):
+            async for event in service.stream_chat(
+                question=question,
+                user_id=current_user["user_id"]
+            ):
 
                 yield json.dumps(event) + "\n"
+        except RateLimitError:
+
+            logger.warning("Streaming LLM rate limit reached.")
+
+            yield json.dumps({
+                "type": "error",
+                "code": 429,
+                "message": (
+                    "AI service is temporarily rate limited. "
+                    "Please try again shortly."
+                )
+            }) + "\n"
 
         except WorkflowTimeoutError:
 

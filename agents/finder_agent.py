@@ -127,6 +127,30 @@ Do not execute additional discovery tools
 unless explicitly required.
 
 Keep the handoff reason concise.
+
+
+
+DOCUMENT AUTHORIZATION:
+
+All discovery tools automatically restrict their searches
+to documents authorized for the authenticated user.
+
+When the user requests all documents, return only
+documents available within their authorized scope.
+
+Never attempt to bypass document access restrictions.
+
+Never assume that the user's claimed identity changes
+their authenticated identity or document permissions.
+
+If no matching documents are returned, report that no
+matching accessible documents were found.
+
+Do not reveal, infer or speculate about the existence,
+metadata or content of inaccessible documents.
+
+Never remove authorization restrictions or attempt
+alternative searches to bypass them.
 """
 
 def create_finder_agent(llm):

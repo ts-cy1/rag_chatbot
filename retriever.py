@@ -13,21 +13,22 @@ from retrieval_config import (
     RETRIEVAL_SIMILARITY_CUTOFF
 )
 
+from authorization import (
+    initialize_authorization_db,
+    get_authorized_document_ids
+)
+
 
 def create_retriever(
     index,
     top_k=SIMILARITY_TOP_K,
-    document_ids=None
+    *,
+    document_ids: list[str]
 ):
 
-    if document_ids is None:
-        return index.as_retriever(
-            similarity_top_k=top_k
-        )
-
     if not document_ids:
-        raise ValueError(
-            "No matching document IDs provided."
+        raise PermissionError(
+            "A valid document scope is required."
         )
 
     filters = MetadataFilters(
@@ -53,8 +54,8 @@ def retrieve_documents(retriever, query):
     print("Nodes before filtering:", len(nodes))
 
     postprocessor = get_similarity_postprocessor(
-    cutoff=RETRIEVAL_SIMILARITY_CUTOFF
-)
+        cutoff=RETRIEVAL_SIMILARITY_CUTOFF
+    )
 
     filtered_nodes = postprocessor.postprocess_nodes(
         nodes
@@ -67,14 +68,23 @@ def retrieve_documents(retriever, query):
 
 def main():
 
+    initialize_authorization_db()
+
+    document_ids = get_authorized_document_ids(
+        "USER001"
+    )
+
     index = load_index()
 
     retriever = create_retriever(
         index,
-        top_k=3
+        top_k=3,
+        document_ids=document_ids
     )
 
     print("\n===== RETRIEVAL TESTING =====")
+    print("Testing user: Rahul")
+    print("Authorized documents:", document_ids)
     print("Type 'exit' to quit.")
 
     while True:

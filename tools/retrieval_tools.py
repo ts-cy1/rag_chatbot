@@ -8,6 +8,8 @@ from vector_store import get_collection
 import asyncio
 from llama_index.core.workflow import Context
 
+from authorization import get_authorized_scope
+
 _index = None
 
 
@@ -20,22 +22,14 @@ def get_index():
 
     return _index
 
+
 def retrieve_content(
     query: str,
-    document_ids: list[str] | None = None
+    document_ids: list[str]
 ) -> list[dict]:
     """
-    Retrieve relevant document content using semantic search.
-
-    Args:
-        query: Question about document content.
-        document_ids: Optional list of catalog document IDs.
-            None searches all documents.
-            An empty list returns no results.
-
-    Returns:
-        Relevant document chunks with source metadata
-        and similarity scores.
+    Retrieve relevant content from permitted documents.
+    An empty document scope returns no results.
     """
 
     query = query.strip()
@@ -43,8 +37,10 @@ def retrieve_content(
     if not query:
         raise ValueError("Query cannot be empty.")
 
-    if document_ids == []:
+    if not document_ids:
         return []
+
+    allowed_ids = set(document_ids)
 
     index = get_index()
 
@@ -65,10 +61,15 @@ def retrieve_content(
 
         metadata = node.node.metadata
 
+        document_id = metadata.get(
+            "catalog_document_id"
+        )
+
+        if document_id not in allowed_ids:
+            continue
+
         results.append({
-            "document_id": metadata.get(
-                "catalog_document_id"
-            ),
+            "document_id": document_id,
             "file_name": metadata.get("file_name"),
             "owner": metadata.get("owner"),
             "document_date": metadata.get(
@@ -80,19 +81,15 @@ def retrieve_content(
         })
 
     return results
+
+
 async def retrieve_content_with_state(
     ctx: Context,
     query: str
 ) -> list[dict]:
     """
-    Retrieve relevant document content using the
-    document scope stored in the workflow state.
-
-    Args:
-        query: Question about document content.
-
-    Returns:
-        Relevant document chunks and source metadata.
+    Retrieve relevant content within the authenticated
+    user's authorized document scope.
     """
 
     state = await ctx.store.get("state")
@@ -100,16 +97,22 @@ async def retrieve_content_with_state(
     finder_executed = state["finder_executed"]
 
     if finder_executed:
-        document_ids = state["document_ids"]
 
-        if document_ids is None:
-            raise ValueError(
-                "Invalid Finder state."
-            )
+        selected_ids = state["document_ids"]
+
+        if selected_ids is None:
+            raise ValueError("Invalid Finder state.")
+
+        document_ids = await get_authorized_scope(
+            ctx,
+            requested_ids=selected_ids
+        )
+
     else:
-        document_ids = None
 
-    print("\n[READER RETRIEVAL]")
+        document_ids = await get_authorized_scope(ctx)
+
+    print("\n[AUTHORIZED READER RETRIEVAL]")
     print("Finder executed:", finder_executed)
     print("Allowed document IDs:", document_ids)
 
@@ -128,16 +131,20 @@ async def retrieve_content_with_state(
 
     return results
 
+
+
 def read_documents(
     document_ids: list[str]
 ) -> list[dict]:
     """
-    Read all indexed chunks belonging to the
-    selected documents.
+    Read all indexed chunks within the permitted
+    document scope.
     """
 
     if not document_ids:
         return []
+
+    allowed_ids = set(document_ids)
 
     collection = get_collection()
 
@@ -157,10 +164,18 @@ def read_documents(
         records["metadatas"]
     ):
 
+        if not metadata:
+            continue
+
+        document_id = metadata.get(
+            "catalog_document_id"
+        )
+
+        if document_id not in allowed_ids:
+            continue
+
         results.append({
-            "document_id": metadata.get(
-                "catalog_document_id"
-            ),
+            "document_id": document_id,
             "file_name": metadata.get("file_name"),
             "owner": metadata.get("owner"),
             "document_date": metadata.get(
@@ -172,15 +187,13 @@ def read_documents(
 
     return results
 
+
 async def read_documents_with_state(
     ctx: Context
 ) -> list[dict]:
     """
-    Read all indexed content from documents
-    selected by the Finder.
-
-    Requires document discovery to be completed
-    before invocation.
+    Read complete indexed content from documents
+    selected by Finder and authorized for the user.
     """
 
     state = await ctx.store.get("state")
@@ -190,10 +203,15 @@ async def read_documents_with_state(
             "Document discovery must be completed first."
         )
 
-    document_ids = state["document_ids"]
+    selected_ids = state["document_ids"]
 
-    if document_ids is None:
+    if selected_ids is None:
         raise ValueError("Invalid document selection.")
+
+    document_ids = await get_authorized_scope(
+        ctx,
+        requested_ids=selected_ids
+    )
 
     results = await asyncio.to_thread(
         read_documents,
@@ -205,7 +223,7 @@ async def read_documents_with_state(
 
     await ctx.store.set("state", state)
 
-    print("\n[FULL DOCUMENT READING]")
+    print("\n[AUTHORIZED FULL DOCUMENT READING]")
     print("Document IDs:", document_ids)
     print("Chunks retrieved:", len(results))
 

@@ -8,6 +8,8 @@ from indexing import build_index, load_index
 from vector_store import get_collection
 from query_engine import RAGQueryEngine
 
+from authorization import initialize_authorization_db
+
 
 # Configure local LLM
 load_dotenv()
@@ -112,10 +114,13 @@ def main():
 
     index = initialize_index()
 
+    initialize_authorization_db()
+
     query_engine = RAGQueryEngine(
-        index=index,
-        llm=llm
-    )
+    index=index,
+    llm=llm,
+    user_id="USER001"
+)
 
     start_chatbot(query_engine)
 

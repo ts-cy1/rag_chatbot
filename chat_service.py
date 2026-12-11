@@ -1,4 +1,6 @@
+
 import time
+import asyncio
 
 from llama_index.core.workflow import Context
 
@@ -11,6 +13,11 @@ from llama_index.core.agent.workflow import (
 
 from workflow import create_workflow
 
+from authorization import (
+    get_authorized_document_ids,
+    get_authorized_scope
+)
+
 
 class ChatService:
 
@@ -19,14 +26,86 @@ class ChatService:
         self.workflow = create_workflow()
 
     # ==========================================
+    # AUTHORIZED REQUEST CONTEXT
+    # ==========================================
+
+    async def create_context(self, user_id: str):
+
+        if not user_id:
+            raise PermissionError(
+                "Authenticated user required"
+            )
+
+        authorized_ids = await asyncio.to_thread(
+            get_authorized_document_ids,
+            user_id
+        )
+
+        ctx = Context(self.workflow)
+
+        await ctx.store.set(
+            "user_id",
+            user_id
+        )
+
+        await ctx.store.set(
+            "authorized_document_ids",
+            authorized_ids
+        )
+
+        print(
+            f"[AUTHORIZATION] User: {user_id} | "
+            f"Permitted documents: {len(authorized_ids)}",
+            flush=True
+        )
+
+        return ctx
+
+    # ==========================================
+    # AUTHORIZED RESPONSE METADATA
+    # ==========================================
+
+    async def get_response_metadata(self, ctx):
+
+        state = await ctx.store.get("state")
+
+        authorized_ids = set(
+            await get_authorized_scope(ctx)
+        )
+
+        document_ids = state["document_ids"]
+
+        if document_ids is not None:
+
+            document_ids = [
+                document_id
+                for document_id in document_ids
+                if document_id in authorized_ids
+            ]
+
+        retrieved_content = [
+            chunk
+            for chunk in state["retrieved_content"]
+            if chunk.get("document_id") in authorized_ids
+        ]
+
+        return {
+            "finder_executed": state["finder_executed"],
+            "reader_executed": state["reader_executed"],
+            "discovery_method": state["discovery_method"],
+            "document_ids": document_ids,
+            "retrieved_chunks": len(retrieved_content)
+        }
+
+    # ==========================================
     # NORMAL CHAT
     # ==========================================
 
-    async def chat(self, question: str):
+    async def chat(self, question: str, user_id: str):
 
         start_time = time.perf_counter()
 
-        ctx = Context(self.workflow)
+        ctx = await self.create_context(user_id)
 
         print("[WORKFLOW STARTED]", flush=True)
 
@@ -62,31 +141,34 @@ class ChatService:
 
         response = await handler
 
-        state = await ctx.store.get("state")
+        metadata = await self.get_response_metadata(ctx)
 
         execution_time = time.perf_counter() - start_time
 
         return {
             "answer": str(response),
             "execution_time": round(execution_time, 2),
-            "finder_executed": state["finder_executed"],
-            "reader_executed": state["reader_executed"],
-            "discovery_method": state["discovery_method"],
-            "document_ids": state["document_ids"],
-            "retrieved_chunks": len(state["retrieved_content"])
+            **metadata
         }
 
     # ==========================================
     # STREAMING CHAT
     # ==========================================
 
-    async def stream_chat(self, question: str):
+    async def stream_chat(
+        self,
+        question: str,
+        user_id: str
+    ):
 
         start_time = time.perf_counter()
 
-        ctx = Context(self.workflow)
+        ctx = await self.create_context(user_id)
 
-        print("[STREAMING WORKFLOW STARTED]", flush=True)
+        print(
+            "[STREAMING WORKFLOW STARTED]",
+            flush=True
+        )
 
         handler = self.workflow.run(
             user_msg=question,
@@ -133,7 +215,7 @@ class ChatService:
 
         response = await handler
 
-        state = await ctx.store.get("state")
+        metadata = await self.get_response_metadata(ctx)
 
         execution_time = time.perf_counter() - start_time
 
@@ -141,9 +223,5 @@ class ChatService:
             "type": "done",
             "answer": str(response),
             "execution_time": round(execution_time, 2),
-            "finder_executed": state["finder_executed"],
-            "reader_executed": state["reader_executed"],
-            "discovery_method": state["discovery_method"],
-            "document_ids": state["document_ids"],
-            "retrieved_chunks": len(state["retrieved_content"])
+            **metadata
         }

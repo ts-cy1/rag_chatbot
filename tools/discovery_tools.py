@@ -8,12 +8,15 @@ import asyncio
 
 from llama_index.core.workflow import Context
 from tools.metadata_tools import update_discovery_state
+from authorization import get_authorized_scope
 
 def find_documents_by_keyword(
     keyword: str,
     file_name: str = "",
     owner: str = "",
-    document_date: str = ""
+    document_date: str = "",
+    *,
+    authorized_document_ids: list[str]
 ) -> list[dict]:
     """
     Find documents containing a specific word or phrase.
@@ -39,7 +42,8 @@ def find_documents_by_keyword(
     candidates = find_documents(
         file_name=file_name,
         owner=owner,
-        document_date=document_date
+        document_date=document_date,
+        authorized_document_ids=authorized_document_ids
     )
 
     if not candidates:
@@ -93,7 +97,9 @@ def find_documents_by_semantics(
     query: str,
     file_name: str = "",
     owner: str = "",
-    document_date: str = ""
+    document_date: str = "",
+    *,
+    authorized_document_ids: list[str]
 ) -> list[dict]:
     """
     Find documents semantically related to a query.
@@ -119,7 +125,8 @@ def find_documents_by_semantics(
     candidates = find_documents(
         file_name=file_name,
         owner=owner,
-        document_date=document_date
+        document_date=document_date,
+        authorized_document_ids=authorized_document_ids
     )
 
     if not candidates:
@@ -209,16 +216,19 @@ async def find_documents_by_keyword_with_state(
     document_date: str = ""
 ) -> list[dict]:
     """
-    Find documents containing a specific word or phrase.
-    Supports optional filename, owner and date filters.
+    Find accessible documents containing a specific word
+    or phrase using optional metadata filters.
     """
+
+    authorized_ids = await get_authorized_scope(ctx)
 
     documents = await asyncio.to_thread(
         find_documents_by_keyword,
         keyword=keyword,
         file_name=file_name,
         owner=owner,
-        document_date=document_date
+        document_date=document_date,
+        authorized_document_ids=authorized_ids
     )
 
     await update_discovery_state(
@@ -237,16 +247,19 @@ async def find_documents_by_semantics_with_state(
     document_date: str = ""
 ) -> list[dict]:
     """
-    Find documents conceptually related to a query.
-    Supports optional filename, owner and date filters.
+    Find accessible documents conceptually related
+    to a query using optional metadata filters.
     """
+
+    authorized_ids = await get_authorized_scope(ctx)
 
     documents = await asyncio.to_thread(
         find_documents_by_semantics,
         query=query,
         file_name=file_name,
         owner=owner,
-        document_date=document_date
+        document_date=document_date,
+        authorized_document_ids=authorized_ids
     )
 
     await update_discovery_state(

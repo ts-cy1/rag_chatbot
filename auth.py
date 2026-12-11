@@ -8,6 +8,11 @@ import jwt
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
+from authorization import (
+    get_user_by_username,
+    verify_password
+)
+
 load_dotenv()
 
 JWT_SECRET_KEY = os.environ["JWT_SECRET_KEY"]
@@ -47,20 +52,21 @@ USERS = {
 
 
 def authenticate_user(username: str, password: str):
-    user = USERS.get(username)
+
+    user = get_user_by_username(username)
 
     if user is None:
         return None
 
-    if not secrets.compare_digest(
-        user["password"].encode("utf-8"),
-        password.encode("utf-8")
+    if not verify_password(
+        password,
+        user["password_hash"]
     ):
         return None
 
     return {
         "user_id": user["user_id"],
-        "username": username
+        "username": user["username"]
     }
 
 def create_access_token(user: dict) -> str:
