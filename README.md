@@ -953,3 +953,181 @@ Verified:
 - Automatic frontend session-expiration handling is pending.
 - Authentication does not enforce document-level authorization.
 - Retrieval thresholds require broader evaluation before production use.
+
+
+
+## JWT Authentication
+
+The application uses JSON Web Tokens (JWT) for user
+authentication, replacing the previous server-side
+session-based authentication mechanism.
+
+Authentication is implemented using PyJWT and integrated
+with FastAPI and the Streamlit frontend.
+
+### Authentication Features
+
+- Credential-based login using predefined development users.
+- HS256-signed JWT access tokens.
+- Configurable access token expiration.
+- HTTP-only cookie-based token transport.
+- Signature, issuer and audience validation.
+- Mandatory JWT claim validation.
+- Unique token identifiers for independent logins.
+- Immediate token revocation through an in-memory denylist.
+- Independent authentication for multiple users.
+- Frontend authentication validation and expiration handling.
+- Chat history clearing when authentication is reset.
+
+### Authentication Workflow
+
+1. The user submits credentials through the Streamlit frontend.
+2. FastAPI validates the credentials.
+3. The authentication module generates a signed JWT.
+4. The JWT is returned through an HTTP-only cookie.
+5. Streamlit stores the cookie using requests.Session().
+6. Subsequent API requests include the authentication cookie.
+7. FastAPI verifies the JWT signature, claims, expiration
+   and revocation status.
+8. Valid requests are allowed to access protected endpoints.
+9. Invalid, expired or revoked tokens receive HTTP 401.
+
+### JWT Claims
+
+| Claim | Description |
+|-------|-------------|
+| sub | Unique user identifier |
+| username | Authenticated username |
+| iat | Token issuance timestamp |
+| exp | Token expiration timestamp |
+| iss | Token issuer |
+| aud | Intended token audience |
+| jti | Unique token identifier |
+| token_type | Identifies the token as an access token |
+
+### Authentication Endpoints
+
+| Method | Endpoint | Authentication | Description |
+|--------|----------|----------------|-------------|
+| POST | /login | Public | Validate credentials and issue JWT |
+| GET | /me | Required | Return authenticated user identity |
+| POST | /logout | Optional | Revoke token and remove cookie |
+| POST | /chat | Required | Execute chatbot workflow |
+| POST | /chat/stream | Required | Stream chatbot responses |
+| GET | /health | Public | Backend health check |
+| GET | / | Public | API information |
+
+### Environment Configuration
+
+Add the following variables to the existing .env file:
+
+```env
+JWT_SECRET_KEY=your_generated_secret
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=15
+JWT_ISSUER=rag-chatbot
+JWT_AUDIENCE=rag-chatbot-api
+```
+
+Generate a cryptographically secure signing secret using:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Never commit the actual signing secret or .env file
+to version control.
+
+### Cookie Configuration
+
+| Property | Value |
+|----------|-------|
+| Name | access_token |
+| HttpOnly | True |
+| Secure | False (local development only) |
+| SameSite | Lax |
+| Path | / |
+| Max Age | Configured JWT lifetime in seconds |
+
+### Token Revocation
+
+The application maintains an in-memory denylist containing
+revoked JWT identifiers and their expiration timestamps.
+
+During logout, the backend verifies the access token,
+adds its unique identifier to the denylist and removes
+the authentication cookie.
+
+Subsequent attempts to reuse a revoked token are rejected.
+
+Expired denylist entries are removed during cleanup.
+
+### Frontend Authentication
+
+The Streamlit frontend maintains an independent HTTP
+session for each Streamlit user session.
+
+Authentication is validated through the /me endpoint
+on authenticated script reruns.
+
+If the backend returns HTTP 401, the frontend clears
+the authentication state, HTTP session and chat history,
+then displays the login page.
+
+### Authentication Testing
+
+Run the standalone JWT security tests:
+
+```bash
+python -m tests.test_jwt
+```
+
+Run authentication module tests:
+
+```bash
+python -m tests.test_jwt_auth
+```
+
+Run token revocation tests:
+
+```bash
+python -m tests.test_jwt_revocation
+```
+
+With FastAPI running, execute the API integration tests:
+
+```bash
+python -m tests.test_jwt_api
+```
+
+Test coverage includes:
+
+- Valid JWT generation and verification.
+- Expired token rejection.
+- Incorrect signing key rejection.
+- Tampered payload rejection.
+- Incorrect issuer and audience rejection.
+- Missing expiration claim rejection.
+- Independent user identities and token identifiers.
+- Multiple login sessions.
+- Token revocation and denylist cleanup.
+- Revoked token replay rejection.
+- Independent authentication for multiple users.
+
+### Current Limitations
+
+- User credentials are hardcoded for development.
+- Password hashing is not implemented.
+- Token revocation records are stored in memory.
+- Revocation records are lost when the backend restarts.
+- Revocation state is not shared across backend workers.
+- Refresh tokens are not implemented.
+- HTTPS-only cookies are disabled for local development.
+- Login rate limiting is not implemented.
+- Frontend expiration detection occurs on user interaction.
+- Authentication does not provide document-level authorization.
+
+For production deployment, persistent shared revocation
+storage, secure credential management, HTTPS, CSRF
+protection as applicable, rate limiting and authorization
+controls should be implemented.
