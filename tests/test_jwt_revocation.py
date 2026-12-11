@@ -11,8 +11,10 @@ from auth import (
     REVOKED_TOKENS
 )
 
+from authorization import initialize_authorization_db
 
 # 1. Authenticate both users
+initialize_authorization_db()
 
 rahul = authenticate_user("rahul", "Rahul@123")
 amit = authenticate_user("amit", "Amit@123")

@@ -1,10 +1,18 @@
 from tools.discovery_tools import (
     find_documents_by_keyword
 )
+from authorization import (
+    initialize_authorization_db,
+    get_authorized_document_ids
+)
 
 
 def main():
+    initialize_authorization_db()
 
+    authorized_ids = get_authorized_document_ids(
+        "USER001"
+    )
     test_cases = [
         (
             "Basic keyword search",
@@ -54,7 +62,8 @@ def main():
         print(f"\n===== {title} =====")
 
         results = find_documents_by_keyword(
-            **arguments
+            **arguments,
+            authorized_document_ids=authorized_ids
         )
 
         actual_ids = {

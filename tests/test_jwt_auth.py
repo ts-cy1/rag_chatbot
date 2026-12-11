@@ -5,9 +5,10 @@ from auth import (
     verify_access_token
 )
 
+from authorization import initialize_authorization_db
 
 # Authenticate both users
-
+initialize_authorization_db()
 rahul = authenticate_user("rahul", "Rahul@123")
 amit = authenticate_user("amit", "Amit@123")
 

@@ -1,7 +1,20 @@
+
 from tools.metadata_tools import find_documents
+
+from authorization import (
+    initialize_authorization_db,
+    get_authorized_document_ids
+)
 
 
 def main():
+
+    initialize_authorization_db()
+
+    test_users = {
+        "Rahul": "USER001",
+        "Amit": "USER002"
+    }
 
     test_cases = [
         ("Search by owner", {"owner": "Rahul"}),
@@ -18,21 +31,54 @@ def main():
         ("List all documents", {})
     ]
 
-    for title, filters in test_cases:
+    for username, user_id in test_users.items():
 
-        print(f"\n===== {title} =====")
+        authorized_ids = get_authorized_document_ids(
+            user_id
+        )
 
-        results = find_documents(**filters)
+        print(f"\n===== USER: {username} =====")
+        print("Authorized IDs:", authorized_ids)
 
-        print(f"Documents found: {len(results)}")
+        for title, filters in test_cases:
 
-        for document in results:
-            print(
-                document["document_id"],
-                document["file_name"],
-                document["owner"],
-                document["document_date"]
+            print(f"\n===== {title} =====")
+
+            results = find_documents(
+                **filters,
+                authorized_document_ids=authorized_ids
             )
+
+            print(f"Documents found: {len(results)}")
+
+            for document in results:
+
+                assert document["document_id"] in authorized_ids
+
+                print(
+                    document["document_id"],
+                    document["file_name"],
+                    document["owner"],
+                    document["document_date"]
+                )
+
+            if not filters:
+
+                actual_ids = {
+                    document["document_id"]
+                    for document in results
+                }
+
+                assert actual_ids == set(authorized_ids)
+                assert len(results) == 3
+
+    results = find_documents(
+        authorized_document_ids=[]
+    )
+
+    assert results == []
+
+    print("\nAll metadata authorization tests passed.")
 
 
 if __name__ == "__main__":
