@@ -36,3 +36,4 @@ requests
 
 # Environment Configuration
 python-dotenv
+PyJWT==2.15.1

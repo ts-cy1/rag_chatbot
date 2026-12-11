@@ -19,11 +19,12 @@ from schemas import (
 
 from auth import (
     authenticate_user,
-    create_session,
+    create_access_token,
+    verify_access_token,
+    revoke_access_token,
     get_current_user,
-    delete_session,
-    COOKIE_NAME,
-    SESSION_DURATION
+    ACCESS_TOKEN_COOKIE_NAME,
+    ACCESS_TOKEN_DURATION
 )
 
 
@@ -93,15 +94,15 @@ async def login(request: LoginRequest, response: Response):
             detail="Invalid username or password"
         )
 
-    session_id = create_session(user)
+    access_token = create_access_token(user)
 
     response.set_cookie(
-        key=COOKIE_NAME,
-        value=session_id,
+        key=ACCESS_TOKEN_COOKIE_NAME,
+        value=access_token,
         httponly=True,
         secure=False,
         samesite="lax",
-        max_age=SESSION_DURATION,
+        max_age=ACCESS_TOKEN_DURATION,
         path="/"
     )
 
@@ -121,20 +122,24 @@ async def me(
 @app.post("/logout")
 async def logout(request: Request, response: Response):
 
-    session_id = request.cookies.get(COOKIE_NAME)
+    token = request.cookies.get(
+        ACCESS_TOKEN_COOKIE_NAME
+    )
 
-    if session_id:
-        delete_session(session_id)
+    if token:
+        revoke_access_token(token)
 
     response.delete_cookie(
-        key=COOKIE_NAME,
+        key=ACCESS_TOKEN_COOKIE_NAME,
         path="/",
         httponly=True,
         secure=False,
         samesite="lax"
     )
 
-    return {"message": "Logout successful"}
+    return {
+        "message": "Logout successful"
+    }
 
 # ==========================================
 # NORMAL CHAT ENDPOINT
