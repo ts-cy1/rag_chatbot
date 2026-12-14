@@ -1186,3 +1186,92 @@ Refer to DEPLOYMENT.md for complete deployment instructions.
 - Persistent vector database storage
 - Reusable embedding model cache
 - Independent frontend and backend containers
+
+
+
+## Version 1.2 — Document Upload and Background Processing
+
+### New Features
+
+- Authenticated PDF and TXT document uploads.
+- Maximum supported upload size of 10 MB.
+- Persistent SQLite-based upload queue.
+- Asynchronous background document processing.
+- SHA-256 document integrity verification.
+- Idempotency-based duplicate request prevention.
+- Incremental document indexing in ChromaDB.
+- Automatic document metadata registration.
+- Uploader-specific document authorization.
+- Interrupted job recovery and completion reconciliation.
+- Streamlit upload interface with automatic status polling.
+
+### Upload Processing Architecture
+
+Client
+  -> FastAPI Upload Endpoint
+  -> File Validation and Persistent Storage
+  -> SQLite Upload Queue
+  -> Background Worker
+  -> Document Ingestion
+  -> Chunking
+  -> Embedding Generation
+  -> ChromaDB Indexing
+  -> Metadata and Permission Registration
+  -> Job Completion
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | /upload | Submit an authenticated document upload |
+| GET | /upload/{job_id} | Retrieve upload processing status |
+| GET | /health | Check backend and worker health |
+
+### Job Lifecycle
+
+- PENDING: Document is waiting in the queue.
+- PROCESSING: Worker is processing the document.
+- COMPLETED: Document has been indexed and registered.
+- FAILED: Document processing has failed.
+
+### Timeout and Idempotency Handling
+
+Each logical upload request uses a unique idempotency key.
+
+If an HTTP request times out after the job has been persisted,
+retrying with the same key and file returns the existing job
+instead of creating another processing task.
+
+The worker processes persisted jobs independently of the
+original HTTP request.
+
+Reusing an idempotency key with different file content or
+a different filename results in HTTP 409 Conflict.
+
+### Crash Recovery
+
+Interrupted jobs are reconciled during backend startup.
+
+Previously indexed and registered documents are marked completed
+when their registration, chunk count and permissions are verified.
+
+Unfinished jobs are recovered according to the configured
+maximum processing attempt limit of three.
+
+### Manual Timeout Testing
+
+The manual HTTP timeout test requires a temporary response delay
+after successful job persistence.
+
+This instrumentation must only be enabled in a controlled
+test environment and must not remain in the release API.
+
+### Current Limitations
+
+- Designed for a single backend worker process.
+- Frontend upload history and idempotency keys are session-scoped.
+- Scanned PDFs requiring OCR are not supported.
+- No hard execution timeout for stuck processing threads.
+- Recovery tests simulate interrupted job states.
+- Exactly-once execution across all failure scenarios is not guaranteed.
+- Distributed worker execution is outside the current project scope.
