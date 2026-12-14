@@ -1,10 +1,22 @@
-
 import logging
 import json
 import asyncio
+import sqlite3
+import time
+
 from openai import RateLimitError
 
-from fastapi import FastAPI, HTTPException, Response, Depends, Request
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Response,
+    Depends,
+    Request,
+    UploadFile,
+    File,
+    Header
+)
+
 from fastapi.responses import StreamingResponse
 from contextlib import asynccontextmanager
 from workflows.errors import WorkflowTimeoutError
@@ -16,7 +28,9 @@ from schemas import (
     ChatRequest,
     ChatResponse,
     LoginRequest,
-    LoginResponse
+    LoginResponse,
+    UploadResponse,
+    UploadStatusResponse
 )
 
 from auth import (
@@ -28,6 +42,40 @@ from auth import (
     ACCESS_TOKEN_DURATION
 )
 
+from upload_service import (
+    store_and_enqueue,
+    UploadValidationError,
+    FileTooLargeError
+)
+
+from upload_queue import (
+    get_upload_job,
+    IdempotencyConflictError
+)
+
+def get_interrupted_jobs():
+
+    with get_queue_connection() as connection:
+
+        jobs = connection.execute(
+            """
+            SELECT *
+            FROM upload_jobs
+            WHERE status = 'PROCESSING'
+            ORDER BY created_at ASC
+            """
+        ).fetchall()
+
+        return [dict(job) for job in jobs]
+
+from worker import UploadWorker
+
+from document_processor import (
+    process_document,
+    is_document_processing_complete
+)
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -38,7 +86,9 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    initialize_authorization_db()
+    await asyncio.to_thread(
+        initialize_authorization_db
+    )
 
     print("[API] Initializing ChatService...")
 
@@ -46,14 +96,31 @@ async def lifespan(app: FastAPI):
 
     print("[API] ChatService initialized.")
 
-    yield
+    app.state.upload_worker = UploadWorker(
+    processor=process_document,
+    completion_checker=is_document_processing_complete
+)
 
-    print("[API] Shutting down...")
+    await app.state.upload_worker.start()
+
+    print("[API] Upload worker initialized.")
+
+    try:
+
+        yield
+
+    finally:
+
+        print("[API] Shutting down...")
+
+        await app.state.upload_worker.stop()
+
+        print("[API] Upload worker stopped.")
 
 
 app = FastAPI(
     title="Multi-Agent RAG Chatbot",
-    version="1.0.0",
+    version="1.2.0",
     lifespan=lifespan
 )
 
@@ -77,8 +144,22 @@ def home():
 @app.get("/health")
 def health_check():
 
+    upload_worker = getattr(
+        app.state,
+        "upload_worker",
+        None
+    )
+
+    if upload_worker is None or not upload_worker.is_running:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Upload worker is unavailable."
+        )
+
     return {
-        "status": "healthy"
+        "status": "healthy",
+        "upload_worker": "running"
     }
 
 
@@ -87,7 +168,10 @@ def health_check():
 # ==========================================
 
 @app.post("/login", response_model=LoginResponse)
-async def login(request: LoginRequest, response: Response):
+async def login(
+    request: LoginRequest,
+    response: Response
+):
 
     user = await asyncio.to_thread(
         authenticate_user,
@@ -96,6 +180,7 @@ async def login(request: LoginRequest, response: Response):
     )
 
     if user is None:
+
         raise HTTPException(
             status_code=401,
             detail="Invalid username or password"
@@ -137,13 +222,17 @@ async def me(
 # ==========================================
 
 @app.post("/logout")
-async def logout(request: Request, response: Response):
+async def logout(
+    request: Request,
+    response: Response
+):
 
     token = request.cookies.get(
         ACCESS_TOKEN_COOKIE_NAME
     )
 
     if token:
+
         revoke_access_token(token)
 
     response.delete_cookie(
@@ -157,6 +246,161 @@ async def logout(request: Request, response: Response):
     return {
         "message": "Logout successful"
     }
+
+
+# ==========================================
+# DOCUMENT UPLOAD ENDPOINT
+# ==========================================
+
+@app.post(
+    "/upload",
+    response_model=UploadResponse,
+    status_code=202
+)
+def upload_document(
+    file: UploadFile = File(...),
+    idempotency_key: str = Header(
+        ...,
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=128
+    ),
+    current_user: dict = Depends(get_current_user)
+):
+
+    try:
+
+        job, created = store_and_enqueue(
+            file=file.file,
+            file_name=file.filename,
+            user_id=current_user["user_id"],
+            idempotency_key=idempotency_key
+        )
+
+       
+
+        return UploadResponse(
+            job_id=job["job_id"],
+            document_id=job["document_id"],
+            file_name=job["file_name"],
+            status=job["status"],
+            created=created
+        )
+
+    except FileTooLargeError as error:
+
+        raise HTTPException(
+            status_code=413,
+            detail=str(error)
+        )
+
+    except UploadValidationError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except IdempotencyConflictError:
+
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Idempotency key already used "
+                "for a different upload."
+            )
+        )
+
+    except PermissionError:
+
+        raise HTTPException(
+            status_code=403,
+            detail="Document upload is not permitted."
+        )
+
+    except sqlite3.OperationalError:
+
+        logger.exception(
+            "Upload database operation failed."
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Upload service temporarily unavailable. "
+                "Retry using the same idempotency key."
+            )
+        )
+
+    except Exception:
+
+        logger.exception(
+            "Document upload failed."
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="An internal upload error occurred."
+        )
+
+
+# ==========================================
+# UPLOAD STATUS ENDPOINT
+# ==========================================
+
+@app.get(
+    "/upload/{job_id}",
+    response_model=UploadStatusResponse
+)
+def upload_status(
+    job_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+
+    try:
+
+        job = get_upload_job(
+            job_id=job_id,
+            user_id=current_user["user_id"]
+        )
+
+    except sqlite3.OperationalError:
+
+        logger.exception(
+            "Upload status lookup failed."
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail="Upload status temporarily unavailable."
+        )
+
+    if job is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Upload job not found."
+        )
+
+    error_message = None
+
+    if job["status"] == "FAILED":
+
+        error_message = (
+            "Document processing failed. "
+            "Contact support if the issue persists."
+        )
+
+    return UploadStatusResponse(
+        job_id=job["job_id"],
+        document_id=job["document_id"],
+        file_name=job["file_name"],
+        status=job["status"],
+        attempts=job["attempts"],
+        error_message=error_message,
+        created_at=job["created_at"],
+        updated_at=job["updated_at"]
+    )
 
 
 # ==========================================
@@ -191,7 +435,9 @@ async def chat(
 
     except RateLimitError:
 
-        logger.warning("LLM provider rate limit reached.")
+        logger.warning(
+            "LLM provider rate limit reached."
+        )
 
         raise HTTPException(
             status_code=429,
@@ -201,7 +447,9 @@ async def chat(
 
     except WorkflowTimeoutError:
 
-        logger.exception("Workflow execution timed out.")
+        logger.exception(
+            "Workflow execution timed out."
+        )
 
         raise HTTPException(
             status_code=504,
@@ -210,7 +458,9 @@ async def chat(
 
     except Exception:
 
-        logger.exception("Chatbot execution failed.")
+        logger.exception(
+            "Chatbot execution failed."
+        )
 
         raise HTTPException(
             status_code=500,
@@ -249,9 +499,12 @@ async def stream_chat(
             ):
 
                 yield json.dumps(event) + "\n"
+
         except RateLimitError:
 
-            logger.warning("Streaming LLM rate limit reached.")
+            logger.warning(
+                "Streaming LLM rate limit reached."
+            )
 
             yield json.dumps({
                 "type": "error",
@@ -264,7 +517,9 @@ async def stream_chat(
 
         except WorkflowTimeoutError:
 
-            logger.exception("Streaming workflow timed out.")
+            logger.exception(
+                "Streaming workflow timed out."
+            )
 
             yield json.dumps({
                 "type": "error",
@@ -274,12 +529,16 @@ async def stream_chat(
 
         except Exception:
 
-            logger.exception("Streaming workflow failed.")
+            logger.exception(
+                "Streaming workflow failed."
+            )
 
             yield json.dumps({
                 "type": "error",
                 "code": 500,
-                "message": "An internal chatbot error occurred."
+                "message": (
+                    "An internal chatbot error occurred."
+                )
             }) + "\n"
 
     return StreamingResponse(

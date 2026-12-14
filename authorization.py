@@ -127,15 +127,28 @@ def initialize_authorization_db():
                 )
             """)
 
-            connection.execute(
-                "DELETE FROM document_permissions"
-            )
-
             connection.executemany("""
-                INSERT INTO document_permissions
-                (user_id, document_id)
-                VALUES (?, ?)
-            """, DOCUMENT_PERMISSIONS)
+                    INSERT OR IGNORE INTO document_permissions
+                    (user_id, document_id)
+                    VALUES (?, ?)
+                """, DOCUMENT_PERMISSIONS)
+
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS uploaded_documents (
+                    document_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    file_name TEXT NOT NULL,
+                    owner TEXT NOT NULL,
+                    document_date TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    file_hash TEXT NOT NULL,
+                    node_count INTEGER NOT NULL CHECK (node_count > 0),
+                    created_at TEXT NOT NULL,
+
+                    FOREIGN KEY (user_id)
+                        REFERENCES users(user_id)
+                )
+            """)
 
 
 
@@ -236,3 +249,146 @@ def get_user_by_username(username: str):
         user = cursor.fetchone()
 
         return dict(user) if user else None
+
+def get_user_by_id(user_id: str):
+
+    with closing(get_connection()) as connection:
+
+        connection.row_factory = sqlite3.Row
+
+        user = connection.execute("""
+            SELECT user_id, username
+            FROM users
+            WHERE user_id = ?
+        """, (user_id,)).fetchone()
+
+        return dict(user) if user else None
+
+def register_uploaded_document(
+    job: dict,
+    node_count: int
+):
+
+    if node_count <= 0:
+        raise ValueError(
+            "Document must contain indexed nodes."
+        )
+
+    with closing(get_connection()) as connection:
+
+        connection.row_factory = sqlite3.Row
+
+        with connection:
+
+            connection.execute("BEGIN IMMEDIATE")
+
+            user = connection.execute("""
+                SELECT user_id, username
+                FROM users
+                WHERE user_id = ?
+            """, (job["user_id"],)).fetchone()
+
+            if user is None:
+                raise PermissionError(
+                    "Document uploader does not exist."
+                )
+
+            existing = connection.execute("""
+                SELECT *
+                FROM uploaded_documents
+                WHERE document_id = ?
+            """, (job["document_id"],)).fetchone()
+
+            if existing is not None:
+
+                expected = {
+                    "user_id": job["user_id"],
+                    "file_name": job["file_name"],
+                    "file_hash": job["file_hash"],
+                    "file_path": job["file_path"],
+                    "node_count": node_count
+                }
+
+                for key, value in expected.items():
+
+                    if existing[key] != value:
+
+                        raise ValueError(
+                            "Conflicting document registration."
+                        )
+
+            else:
+
+                connection.execute("""
+                    INSERT INTO uploaded_documents (
+                        document_id,
+                        user_id,
+                        file_name,
+                        owner,
+                        document_date,
+                        file_path,
+                        file_hash,
+                        node_count,
+                        created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    job["document_id"],
+                    job["user_id"],
+                    job["file_name"],
+                    user["username"],
+                    job["created_at"][:10],
+                    job["file_path"],
+                    job["file_hash"],
+                    node_count,
+                    job["created_at"]
+                ))
+
+            connection.execute("""
+                INSERT OR IGNORE INTO document_permissions (
+                    user_id,
+                    document_id
+                )
+                VALUES (?, ?)
+            """, (
+                job["user_id"],
+                job["document_id"]
+            ))
+
+    return job["document_id"]
+
+def get_uploaded_documents() -> list[dict]:
+
+    with closing(get_connection()) as connection:
+
+        connection.row_factory = sqlite3.Row
+
+        rows = connection.execute("""
+            SELECT
+                document_id,
+                file_name,
+                owner,
+                document_date
+            FROM uploaded_documents
+            ORDER BY created_at
+        """).fetchall()
+
+        return [
+            dict(row)
+            for row in rows
+        ]
+
+
+def get_uploaded_document(document_id: str):
+
+    with closing(get_connection()) as connection:
+
+        connection.row_factory = sqlite3.Row
+
+        document = connection.execute("""
+            SELECT *
+            FROM uploaded_documents
+            WHERE document_id = ?
+        """, (document_id,)).fetchone()
+
+        return dict(document) if document else None

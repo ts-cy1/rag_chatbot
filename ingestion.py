@@ -1,9 +1,12 @@
 
+import uuid
+
 from pathlib import Path
 
 from llama_index.core import SimpleDirectoryReader
 from llama_index.core.node_parser import SentenceSplitter
-from tools.metadata_tools import load_metadata
+
+from tools.metadata_tools import load_static_metadata
 
 
 # 1. Define the document directory
@@ -14,7 +17,7 @@ def enrich_metadata(documents):
     Attach catalog metadata to loaded documents.
     """
 
-    metadata_records = load_metadata()
+    metadata_records = load_static_metadata()
 
     metadata_lookup = {
         record["file_name"].casefold(): record
@@ -81,17 +84,110 @@ def load_documents():
     return documents
 
 
+def load_uploaded_document(job: dict, owner: str):
+    """
+    Load an individual uploaded document
+    using metadata from its upload job.
+    """
 
+    file_path = Path(job["file_path"])
 
-def split_documents(documents):
-    """Split documents into smaller nodes."""
+    if not file_path.is_file():
+        raise FileNotFoundError(
+            "Uploaded document not found."
+        )
+
+    reader = SimpleDirectoryReader(
+        input_files=[str(file_path)],
+        required_exts=[".pdf", ".txt"],
+        raise_on_error=True
+    )
+
+    documents = reader.load_data()
+
+    documents = [
+        document
+        for document in documents
+        if document.text.strip()
+    ]
+
+    if not documents:
+        raise ValueError(
+            "No readable text found in uploaded document."
+        )
+
+    for position, document in enumerate(documents):
+
+        page_label = document.metadata.get(
+            "page_label", "N/A"
+        )
+
+        document.metadata = {
+            "catalog_document_id": job["document_id"],
+            "file_name": job["file_name"],
+            "owner": owner,
+            "document_date": job["created_at"][:10],
+            "page_label": str(page_label)
+        }
+
+        document.id_ = str(
+            uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"{job['document_id']}:source:{position}"
+            )
+        )
+
+        excluded_keys = [
+            "catalog_document_id",
+            "owner",
+            "document_date"
+        ]
+
+        document.excluded_embed_metadata_keys = (
+            excluded_keys.copy()
+        )
+
+        document.excluded_llm_metadata_keys = [
+            "catalog_document_id"
+        ]
+
+    print(
+        f"Uploaded document loaded: {job['file_name']}"
+    )
+
+    return documents
+
+def split_documents(
+    documents,
+    deterministic=False
+):
+    """
+    Split documents into smaller nodes.
+    """
 
     splitter = SentenceSplitter(
         chunk_size=384,
         chunk_overlap=50
     )
 
-    nodes = splitter.get_nodes_from_documents(documents)
+    nodes = splitter.get_nodes_from_documents(
+        documents
+    )
+
+    if deterministic:
+
+        for position, node in enumerate(nodes):
+
+            document_id = node.metadata[
+                "catalog_document_id"
+            ]
+
+            node.id_ = str(
+                uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"{document_id}:chunk:{position}"
+                )
+            )
 
     print(f"Nodes generated: {len(nodes)}")
 

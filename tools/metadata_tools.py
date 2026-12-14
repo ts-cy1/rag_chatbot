@@ -1,4 +1,3 @@
-
 import json
 
 from pathlib import Path
@@ -6,7 +5,10 @@ from datetime import date
 
 from llama_index.core.workflow import Context
 
-from authorization import get_authorized_scope
+from authorization import (
+    get_authorized_scope,
+    get_uploaded_documents
+)
 
 
 BASE_DIR = Path(__file__).parent.parent
@@ -14,8 +16,8 @@ BASE_DIR = Path(__file__).parent.parent
 METADATA_PATH = BASE_DIR / "data" / "metadata.json"
 
 
-def load_metadata() -> list[dict]:
-    """Load and validate the document metadata catalog."""
+def load_static_metadata() -> list[dict]:
+    """Load and validate the static document metadata catalog."""
 
     if not METADATA_PATH.is_file():
 
@@ -29,6 +31,32 @@ def load_metadata() -> list[dict]:
     ) as file:
 
         documents = json.load(file)
+
+    seen_ids = set()
+
+    for document in documents:
+
+        document_id = document["document_id"]
+
+        if document_id in seen_ids:
+
+            raise ValueError(
+                f"Duplicate document ID: {document_id}"
+            )
+
+        seen_ids.add(document_id)
+
+    return documents
+
+
+def load_metadata() -> list[dict]:
+    """Combine static and uploaded document metadata."""
+
+    static_documents = load_static_metadata()
+
+    uploaded_documents = get_uploaded_documents()
+
+    documents = static_documents + uploaded_documents
 
     seen_ids = set()
 
