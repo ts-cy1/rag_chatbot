@@ -8,7 +8,7 @@ services:
       context: .
       dockerfile: Dockerfile.backend
 
-    image: rag-chatbot-backend:1.1
+    image: rag-chatbot-backend:1.2
 
     ports:
       - "127.0.0.1:8000:8000"
@@ -20,6 +20,8 @@ services:
       CHROMA_DB_PATH: /app/storage/chroma_db
       HF_HOME: /app/model_cache
       AUTH_DB_PATH: /app/storage/auth/authorization.db
+      QUEUE_DB_PATH: /app/storage/auth/upload_queue.db
+      UPLOAD_DIR: /app/storage/auth/uploads
 
     volumes:
       - ./data:/app/data:ro
@@ -48,7 +50,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
 
-    image: rag-chatbot-frontend:1.1
+    image: rag-chatbot-frontend:1.2
 
     ports:
       - "127.0.0.1:8501:8501"

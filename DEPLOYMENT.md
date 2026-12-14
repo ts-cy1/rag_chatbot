@@ -247,3 +247,101 @@ the external LLM provider.
 
 Taranjot Singh
 AI/ML Intern — Cywarden
+
+
+# Multi-Agent RAG Chatbot — v1.2 Deployment Guide
+
+## 1. Prerequisites
+
+- Docker Desktop or Docker Engine with Docker Compose.
+- Internet connectivity for Groq API requests and initial embedding model downloads.
+- Valid Groq API credentials.
+- Available ports 8000 and 8501.
+
+## 2. Verify Archive Integrity
+
+```powershell
+Get-FileHash .\rag-chatbot-images-v1.2.tar -Algorithm SHA256
+```
+
+Compare the generated hash with the value provided in SHA256.txt.
+
+## 3. Load Docker Images
+
+```powershell
+docker load -i rag-chatbot-images-v1.2.tar
+```
+
+## 4. Configure Environment Variables
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Configure the Groq API key, model and a secure JWT secret in the .env file.
+
+Replace all placeholder credentials before starting the application.
+
+## 5. Start Application
+
+```powershell
+docker compose up -d --wait --wait-timeout 300
+```
+
+## 6. Access Application
+
+- Frontend: http://localhost:8501
+- Backend API: http://localhost:8000
+- API documentation: http://localhost:8000/docs
+- Health endpoint: http://localhost:8000/health
+
+## 7. Persistent Storage
+
+The application uses Docker volumes to persist:
+
+- User authentication and authorization records.
+- Document upload queue.
+- Uploaded documents.
+- ChromaDB vector index.
+- Embedding model cache.
+
+Do not remove these volumes unless a complete data reset is intended.
+
+The delivery archive contains application images, not existing runtime data.
+
+## 8. Stop Application
+
+```powershell
+docker compose down
+```
+
+## 9. Release Features
+
+- Multi-agent RAG orchestration.
+- Metadata, keyword and semantic document discovery.
+- JWT authentication.
+- Document-level authorization.
+- Streaming chatbot responses.
+- Authenticated PDF and TXT uploads.
+- Persistent upload queue.
+- Background document processing.
+- Idempotent request handling.
+- Interrupted job recovery.
+- Automatic upload status polling.
+
+## 10. Validation
+
+All 93 upload regression checks passed during local development.
+
+Docker functional acceptance testing was reported successful.
+
+## 11. Known Limitations
+
+- Single backend worker deployment.
+- Maximum upload size of 10 MB.
+- PDF and TXT document formats only.
+- No OCR support for scanned documents.
+- Session-scoped frontend upload history and idempotency keys.
+- No hard execution timeout for stuck processing threads.
+- Default demonstration accounts must be secured before production use.
+- Exactly-once execution across all failure scenarios is not guaranteed.

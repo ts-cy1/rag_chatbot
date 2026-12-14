@@ -17,6 +17,8 @@ services:
       CHROMA_DB_PATH: /app/storage/chroma_db
       HF_HOME: /app/model_cache
       AUTH_DB_PATH: /app/storage/auth/authorization.db
+      QUEUE_DB_PATH: /app/storage/auth/upload_queue.db
+      UPLOAD_DIR: /app/storage/auth/uploads
 
     volumes:
       - ./data:/app/data:ro
